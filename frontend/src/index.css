@@ -1,0 +1,205 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-color: rgb(249 250 251);
+  }
+  
+  /* Dark mode body background */
+  .dark body {
+    background-color: rgb(17 24 39);
+  }
+}
+
+/* Remove focus ring */
+input:focus,
+select:focus,
+textarea:focus,
+button:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Custom scrollbar - Light mode */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Dark mode scrollbar */
+.dark ::-webkit-scrollbar-track {
+  background: #1f2937;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #4b5563;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #6b7280;
+}
+
+@layer components {
+  .form-input {
+    width: 100%;
+    padding: 0.5rem 1rem;
+    border: 1px solid #d1d5db;
+    border-radius: 0.5rem;
+    background-color: #f9fafb;
+    transition: all 0.2s;
+  }
+  
+  /* Dark mode form input */
+  .dark .form-input {
+    background-color: #1f2937;
+    border-color: #374151;
+    color: #f3f4f6;
+  }
+  
+  .form-input:focus {
+    border-color: #7c3aed;
+    background-color: white;
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.2);
+  }
+  
+  /* Dark mode form input focus */
+  .dark .form-input:focus {
+    background-color: #111827;
+  }
+  
+  .form-label {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: #374151;
+    margin-bottom: 0.25rem;
+  }
+  
+  /* Dark mode form label */
+  .dark .form-label {
+    color: #d1d5db;
+  }
+  
+  .btn-primary {
+    background-color: #7c3aed;
+    color: white;
+    padding: 0.5rem 1.5rem;
+    border-radius: 0.5rem;
+    transition: background-color 0.2s;
+  }
+  
+  .btn-primary:hover {
+    background-color: #6d28d9;
+  }
+  
+  .btn-secondary {
+    border: 1px solid #d1d5db;
+    color: #374151;
+    padding: 0.5rem 1.5rem;
+    border-radius: 0.5rem;
+    background-color: white;
+    transition: background-color 0.2s;
+  }
+  
+  /* Dark mode secondary button */
+  .dark .btn-secondary {
+    border-color: #374151;
+    background-color: #1f2937;
+    color: #e5e7eb;
+  }
+  
+  .btn-secondary:hover {
+    background-color: #f9fafb;
+  }
+  
+  .dark .btn-secondary:hover {
+    background-color: #374151;
+  }
+  
+  .card {
+    background-color: white;
+    border-radius: 0.75rem;
+    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+    padding: 1.5rem;
+  }
+  
+  /* Dark mode card */
+  .dark .card {
+    background-color: #1f2937;
+  }
+}
+
+/* Custom scrollbar for sidebar */
+aside::-webkit-scrollbar {
+  width: 4px;
+}
+
+aside::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 4px;
+}
+
+aside::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+aside::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Dark mode sidebar scrollbar */
+.dark aside::-webkit-scrollbar-track {
+  background: #1f2937;
+}
+
+.dark aside::-webkit-scrollbar-thumb {
+  background: #4b5563;
+}
+
+.dark aside::-webkit-scrollbar-thumb:hover {
+  background: #6b7280;
+}
+
+/* Ensure sidebar content scrolls smoothly */
+aside {
+  scroll-behavior: smooth;
+}
+
+/* Force dark mode styles */
+.dark {
+  color-scheme: dark;
+}
+
+.dark body {
+  background-color: rgb(17 24 39);
+}
+
+.dark .bg-white {
+  background-color: rgb(31 41 55) !important;
+}
+
+.dark .text-gray-700 {
+  color: rgb(209 213 219) !important;
+}
+
+.dark .border-gray-200 {
+  border-color: rgb(55 65 81) !important;
+}
