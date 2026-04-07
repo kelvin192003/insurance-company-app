@@ -33,7 +33,7 @@ interface EmploymentEntry {
   is_current: boolean;
 }
 
-// Input Component
+// Input Component with disabled support
 const Input = ({ label, value, onChange, error, placeholder, type = "text", required = false, disabled = false }: any) => (
   <div>
     <label className="form-label text-sm">
@@ -54,8 +54,8 @@ const Input = ({ label, value, onChange, error, placeholder, type = "text", requ
   </div>
 );
 
-// Textarea Component
-const Textarea = ({ label, value, onChange, error, placeholder, required = false, rows = 3 }: any) => (
+// Textarea Component with disabled support
+const Textarea = ({ label, value, onChange, error, placeholder, required = false, rows = 3, disabled = false }: any) => (
   <div>
     <label className="form-label text-sm">
       {label}
@@ -64,31 +64,33 @@ const Textarea = ({ label, value, onChange, error, placeholder, required = false
     <textarea
       value={value || ''}
       onChange={onChange}
+      disabled={disabled}
       rows={rows}
       className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-500 ${
         error ? 'border-red-500' : 'border-gray-300'
-      }`}
+      } ${disabled ? 'bg-gray-100 cursor-not-allowed' : ''}`}
       placeholder={placeholder || ''}
     />
     {error && <p className="text-red-500 text-xs mt-1">{error}</p>}
   </div>
 );
 
-// Checkbox Component
-const Checkbox = ({ label, checked, onChange }: any) => (
+// Checkbox Component with disabled support
+const Checkbox = ({ label, checked, onChange, disabled = false }: any) => (
   <div className="flex items-center gap-2 mt-2">
     <input
       type="checkbox"
       checked={checked}
       onChange={onChange}
-      className="w-4 h-4 text-purple-600"
+      disabled={disabled}
+      className="w-4 h-4 text-purple-600 disabled:opacity-50"
     />
     <label className="form-label text-sm mb-0">{label}</label>
   </div>
 );
 
-// Autocomplete Input Component for Organizations
-const AutocompleteOrgInput = ({ value, onChange, placeholder, label, error, required = false }: any) => {
+// Autocomplete Input Component for Organizations with disabled support
+const AutocompleteOrgInput = ({ value, onChange, placeholder, label, error, required = false, disabled = false }: any) => {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [filteredOrgs, setFilteredOrgs] = useState<string[]>([]);
   const [inputValue, setInputValue] = useState(value || '');
@@ -98,6 +100,7 @@ const AutocompleteOrgInput = ({ value, onChange, placeholder, label, error, requ
   }, [value]);
   
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (disabled) return;
     const newValue = e.target.value;
     setInputValue(newValue);
     onChange(newValue);
@@ -130,13 +133,14 @@ const AutocompleteOrgInput = ({ value, onChange, placeholder, label, error, requ
           type="text"
           value={inputValue}
           onChange={handleInputChange}
+          disabled={disabled}
           placeholder={placeholder}
           className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-500 ${
             error ? 'border-red-500' : 'border-gray-300'
-          }`}
+          } ${disabled ? 'bg-gray-100 cursor-not-allowed' : ''}`}
           onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
         />
-        {showSuggestions && filteredOrgs.length > 0 && (
+        {showSuggestions && filteredOrgs.length > 0 && !disabled && (
           <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
             {filteredOrgs.map((org, idx) => (
               <div
@@ -155,8 +159,8 @@ const AutocompleteOrgInput = ({ value, onChange, placeholder, label, error, requ
   );
 };
 
-// Add/Edit Modal Component
-const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
+// Add/Edit Modal Component with disabled support
+const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry, canEdit = true }: any) => {
   const [selectedType, setSelectedType] = useState<EmploymentType>(editingEntry?.type || null);
   const [isCurrent, setIsCurrent] = useState<boolean>(editingEntry?.is_current || false);
   const [formData, setFormData] = useState<any>({});
@@ -336,7 +340,8 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
             <select
               value={selectedType || ''}
               onChange={(e) => setSelectedType(e.target.value as EmploymentType)}
-              className="w-full px-4 py-2 text-sm border border-gray-300 rounded-lg bg-gray-50 focus:outline-none focus:border-purple-500"
+              disabled={!canEdit}
+              className={`w-full px-4 py-2 text-sm border rounded-lg ${!canEdit ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-500`}
             >
               <option value="">Select Employment Type</option>
               {employmentTypes.map(type => (
@@ -358,6 +363,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                         placeholder="Start typing organization name..."
                         error={errors.organization_name}
                         required 
+                        disabled={!canEdit}
                       />
                     </div>
                     <Input 
@@ -367,12 +373,14 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.address}
                       placeholder="e.g., Accra, Ghana"
                       required 
+                      disabled={!canEdit}
                     />
                     <Input 
                       label="Employee Number" 
                       value={formData.employee_number || ''}
                       onChange={(e: any) => handleInputChange('employee_number', e.target.value)}
                       placeholder="e.g., EMP-12345"
+                      disabled={!canEdit}
                     />
                     <Input 
                       label="From Date" 
@@ -381,6 +389,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.from_date}
                       type="month"
                       required 
+                      disabled={!canEdit}
                     />
                     <div>
                       <Input 
@@ -388,7 +397,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                         value={isCurrent ? '' : (formData.to_date || '')}
                         onChange={(e: any) => handleInputChange('to_date', e.target.value)}
                         type="month"
-                        disabled={isCurrent}
+                        disabled={!canEdit || isCurrent}
                       />
                       <Checkbox 
                         label="Currently employed here" 
@@ -397,6 +406,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                           setIsCurrent(e.target.checked);
                           if (e.target.checked) handleInputChange('to_date', '');
                         }}
+                        disabled={!canEdit}
                       />
                     </div>
                     <Input 
@@ -406,6 +416,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.position}
                       placeholder="e.g., Insurance Officer"
                       required 
+                      disabled={!canEdit}
                     />
                     <div className="md:col-span-2">
                       <Textarea 
@@ -415,6 +426,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                         error={errors.duties_description}
                         placeholder="e.g., Process insurance claims, Underwriting, Customer service"
                         required 
+                        disabled={!canEdit}
                       />
                     </div>
                     <div className="md:col-span-2">
@@ -423,6 +435,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                         value={formData.reason_for_leaving || ''}
                         onChange={(e: any) => handleInputChange('reason_for_leaving', e.target.value)}
                         placeholder="e.g., Career advancement, Relocation"
+                        disabled={!canEdit}
                       />
                     </div>
                   </>
@@ -438,6 +451,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                         placeholder="Start typing business name..."
                         error={errors.business_name}
                         required 
+                        disabled={!canEdit}
                       />
                     </div>
                     <Input 
@@ -447,6 +461,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.address}
                       placeholder="e.g., Accra, Ghana"
                       required 
+                      disabled={!canEdit}
                     />
                     <Input 
                       label="From Date" 
@@ -455,6 +470,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.from_date}
                       type="month"
                       required 
+                      disabled={!canEdit}
                     />
                     <div>
                       <Input 
@@ -462,7 +478,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                         value={isCurrent ? '' : (formData.to_date || '')}
                         onChange={(e: any) => handleInputChange('to_date', e.target.value)}
                         type="month"
-                        disabled={isCurrent}
+                        disabled={!canEdit || isCurrent}
                       />
                       <Checkbox 
                         label="Currently operating" 
@@ -471,6 +487,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                           setIsCurrent(e.target.checked);
                           if (e.target.checked) handleInputChange('to_date', '');
                         }}
+                        disabled={!canEdit}
                       />
                     </div>
                     <Input 
@@ -480,6 +497,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.position}
                       placeholder="e.g., Owner, Director"
                       required 
+                      disabled={!canEdit}
                     />
                     <Input 
                       label="Nature of Business" 
@@ -488,6 +506,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.nature_of_business}
                       placeholder="e.g., Retail, Consulting"
                       required 
+                      disabled={!canEdit}
                     />
                     <div className="md:col-span-2">
                       <Textarea 
@@ -497,6 +516,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                         error={errors.duties_description}
                         placeholder="e.g., Managing operations, Client relations"
                         required 
+                        disabled={!canEdit}
                       />
                     </div>
                     <div className="md:col-span-2">
@@ -505,6 +525,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                         value={formData.reason_for_leaving || ''}
                         onChange={(e: any) => handleInputChange('reason_for_leaving', e.target.value)}
                         placeholder="e.g., Business sold, Retired"
+                        disabled={!canEdit}
                       />
                     </div>
                   </>
@@ -520,6 +541,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                         placeholder="Start typing organization name..."
                         error={errors.organization_name}
                         required 
+                        disabled={!canEdit}
                       />
                     </div>
                     <Input 
@@ -529,6 +551,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.address}
                       placeholder="e.g., Accra, Ghana"
                       required 
+                      disabled={!canEdit}
                     />
                     <Input 
                       label="Service Year" 
@@ -537,6 +560,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.service_year}
                       placeholder="e.g., 2023-2024"
                       required 
+                      disabled={!canEdit}
                     />
                     <Input 
                       label="Role/Position" 
@@ -545,6 +569,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.position}
                       placeholder="e.g., Teaching Assistant"
                       required 
+                      disabled={!canEdit}
                     />
                     <div className="md:col-span-2">
                       <Textarea 
@@ -554,6 +579,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                         error={errors.duties_description}
                         placeholder="e.g., Assisted in teaching, Administrative work"
                         required 
+                        disabled={!canEdit}
                       />
                     </div>
                   </>
@@ -569,6 +595,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                         placeholder="Start typing organization name..."
                         error={errors.organization_name}
                         required 
+                        disabled={!canEdit}
                       />
                     </div>
                     <Input 
@@ -578,6 +605,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.address}
                       placeholder="e.g., Accra, Ghana"
                       required 
+                      disabled={!canEdit}
                     />
                     <Input 
                       label="From Date" 
@@ -586,6 +614,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.from_date}
                       type="month"
                       required 
+                      disabled={!canEdit}
                     />
                     <Input 
                       label="To Date" 
@@ -594,6 +623,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.to_date}
                       type="month"
                       required 
+                      disabled={!canEdit}
                     />
                     <Input 
                       label="Trade/Skill Learned" 
@@ -602,6 +632,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.trade_skill}
                       placeholder="e.g., Electrical Installation"
                       required 
+                      disabled={!canEdit}
                     />
                     <div className="md:col-span-2">
                       <Textarea 
@@ -611,6 +642,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                         error={errors.duties_description}
                         placeholder="e.g., Learned wiring, circuit installation"
                         required 
+                        disabled={!canEdit}
                       />
                     </div>
                   </>
@@ -625,6 +657,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.from_date}
                       type="month"
                       required 
+                      disabled={!canEdit}
                     />
                     <Input 
                       label="To Date" 
@@ -633,6 +666,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.to_date}
                       type="month"
                       required 
+                      disabled={!canEdit}
                     />
                     <div className="md:col-span-2">
                       <Textarea 
@@ -642,6 +676,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                         error={errors.explanation}
                         placeholder="e.g., Looking for job, Further studies"
                         required 
+                        disabled={!canEdit}
                       />
                     </div>
                     <div className="md:col-span-2">
@@ -650,6 +685,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                         value={formData.activities_during_period || ''}
                         onChange={(e: any) => handleInputChange('activities_during_period', e.target.value)}
                         placeholder="e.g., Skills training, Volunteering"
+                        disabled={!canEdit}
                       />
                     </div>
                   </>
@@ -664,6 +700,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.branch_unit}
                       placeholder="e.g., Ghana Armed Forces - Army"
                       required 
+                      disabled={!canEdit}
                     />
                     <Input 
                       label="Address" 
@@ -672,6 +709,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.address}
                       placeholder="e.g., Accra, Ghana"
                       required 
+                      disabled={!canEdit}
                     />
                     <Input 
                       label="Rank/Position" 
@@ -680,6 +718,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.rank_position}
                       placeholder="e.g., Lieutenant"
                       required 
+                      disabled={!canEdit}
                     />
                     <Input 
                       label="Service Number" 
@@ -688,6 +727,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.service_number}
                       placeholder="e.g., GAF-12345"
                       required 
+                      disabled={!canEdit}
                     />
                     <Input 
                       label="Date of Enlistment" 
@@ -696,6 +736,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.enlistment_date}
                       type="month"
                       required 
+                      disabled={!canEdit}
                     />
                     <Input 
                       label="Place of Enlistment" 
@@ -704,12 +745,14 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.enlistment_place}
                       placeholder="e.g., Accra"
                       required 
+                      disabled={!canEdit}
                     />
                     <Input 
                       label="Date of Discharge" 
                       value={formData.discharge_date || ''}
                       onChange={(e: any) => handleInputChange('discharge_date', e.target.value)}
                       type="month"
+                      disabled={!canEdit}
                     />
                     <Input 
                       label="Reason for Leaving" 
@@ -718,6 +761,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.reason_for_leaving}
                       placeholder="e.g., Retirement, Resignation"
                       required 
+                      disabled={!canEdit}
                     />
                     <div className="md:col-span-2">
                       <Textarea 
@@ -727,6 +771,7 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                         error={errors.duties_description}
                         placeholder="e.g., Security operations, Patrol duties"
                         required 
+                        disabled={!canEdit}
                       />
                     </div>
                   </>
@@ -741,13 +786,15 @@ const EmploymentModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                 >
                   Cancel
                 </button>
-                <button
-                  type="button"
-                  onClick={onSubmit}
-                  className="bg-purple-600 text-white px-6 py-2 text-sm rounded-lg hover:bg-purple-700"
-                >
-                  Save Employment
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={onSubmit}
+                    className="bg-purple-600 text-white px-6 py-2 text-sm rounded-lg hover:bg-purple-700"
+                  >
+                    Save Employment
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -764,6 +811,39 @@ const Employment: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<EmploymentEntry | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  
+  // Status-based editing states
+  const [canEdit, setCanEdit] = useState(true);
+  const [applicationStatus, setApplicationStatus] = useState<string>('draft');
+  const [statusMessage, setStatusMessage] = useState<string>('');
+
+  // Check application status for edit permissions
+  useEffect(() => {
+    const checkEditPermission = async () => {
+      try {
+        const status = await api.getApplicationStatus();
+        setApplicationStatus(status.status);
+        
+        const editable = ['draft', 'submitted', 'pending'].includes(status.status);
+        setCanEdit(editable);
+        
+        if (status.status === 'under_review') {
+          setStatusMessage('⏳ Your application is under review. You cannot make changes at this time.');
+        } else if (status.status === 'approved') {
+          setStatusMessage('✅ Your application has been approved. No further changes are allowed.');
+        } else if (status.status === 'rejected') {
+          setStatusMessage('❌ Your application was rejected. Please contact support.');
+        } else if (status.status === 'pending') {
+          setStatusMessage('📝 Additional information requested. Please update the required fields.');
+        } else if (status.status === 'submitted') {
+          setStatusMessage('✓ Your application has been submitted. You can still make changes until review begins.');
+        }
+      } catch (error) {
+        console.error('Error checking application status:', error);
+      }
+    };
+    checkEditPermission();
+  }, []);
 
   // Load saved data from API
   useEffect(() => {
@@ -794,6 +874,11 @@ const Employment: React.FC = () => {
 
   // Add or update entry
   const handleSaveEntry = async (entry: EmploymentEntry) => {
+    if (!canEdit) {
+      alert('You cannot make changes because your application is ' + applicationStatus);
+      return;
+    }
+    
     const existingIndex = employmentEntries.findIndex(e => e.id === entry.id);
     let newEntries;
     
@@ -811,6 +896,11 @@ const Employment: React.FC = () => {
 
   // Delete entry
   const handleDeleteEntry = async (id: string) => {
+    if (!canEdit) {
+      alert('You cannot delete entries because your application is ' + applicationStatus);
+      return;
+    }
+    
     if (confirm('Are you sure you want to delete this employment entry?')) {
       const newEntries = employmentEntries.filter(e => e.id !== id);
       setEmploymentEntries(newEntries);
@@ -821,12 +911,20 @@ const Employment: React.FC = () => {
 
   // Open modal for adding
   const openAddModal = () => {
+    if (!canEdit) {
+      alert('You cannot add entries because your application is ' + applicationStatus);
+      return;
+    }
     setEditingEntry(null);
     setIsModalOpen(true);
   };
 
   // Open modal for editing
   const openEditModal = (entry: EmploymentEntry) => {
+    if (!canEdit) {
+      alert('You cannot edit entries because your application is ' + applicationStatus);
+      return;
+    }
     setEditingEntry(entry);
     setIsModalOpen(true);
   };
@@ -864,27 +962,31 @@ const Employment: React.FC = () => {
   };
 
   // Save and continue to next page
- // Save and continue to next page
-const handleSaveAndContinue = async () => {
-  // Check if there are any employment entries
-  if (employmentEntries.length === 0) {
-    const confirm = window.confirm('You have not added any employment entries. Are you sure you want to continue?');
-    if (!confirm) return;
-  }
+  const handleSaveAndContinue = async () => {
+    if (!canEdit) {
+      alert('You cannot save because your application is ' + applicationStatus);
+      return;
+    }
+    
+    if (employmentEntries.length === 0) {
+      const confirm = window.confirm('You have not added any employment entries. Are you sure you want to continue?');
+      if (!confirm) return;
+    }
+    
+    try {
+      await saveToBackend(employmentEntries);
+      navigate('/economic-status');
+    } catch (error) {
+      console.error('Error saving before navigation:', error);
+      alert('Error saving data. Please try again.');
+    }
+  };
   
-  // Save before navigating
-  try {
-    await saveToBackend(employmentEntries);
-    navigate('/economic-status');
-  } catch (error) {
-    console.error('Error saving before navigation:', error);
-    alert('Error saving data. Please try again.');
-  }
-};
   if (isLoading) {
     return (
       <div className="max-w-6xl mx-auto p-4">
         <div className="bg-white rounded-lg shadow-md p-6 text-center">
+          <div className="w-8 h-8 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
           <p className="text-gray-600">Loading...</p>
         </div>
       </div>
@@ -899,68 +1001,83 @@ const handleSaveAndContinue = async () => {
           <p className="text-gray-600 mt-1">All fields marked with <span className="text-red-500">*</span> are required</p>
         </div>
 
+        {/* Status Banner */}
+        {statusMessage && (
+          <div className={`mb-4 p-3 rounded-lg ${
+            applicationStatus === 'under_review' ? 'bg-yellow-50 border border-yellow-200 text-yellow-800' :
+            applicationStatus === 'approved' ? 'bg-green-50 border border-green-200 text-green-800' :
+            applicationStatus === 'rejected' ? 'bg-red-50 border border-red-200 text-red-800' :
+            applicationStatus === 'pending' ? 'bg-orange-50 border border-orange-200 text-orange-800' :
+            'bg-blue-50 border border-blue-200 text-blue-800'
+          }`}>
+            <p className="text-sm">{statusMessage}</p>
+          </div>
+        )}
+
         {/* Main Table */}
-        {/* Main Table */}
-<div className="overflow-x-auto">
-  <table className="w-full border-collapse">
-    <thead>
-      <tr className="bg-gray-100 border-b">
-        <th className="text-left p-3 font-semibold text-gray-700">Organization/Business</th>
-        <th className="text-left p-3 font-semibold text-gray-700">Period</th>
-        <th className="text-left p-3 font-semibold text-gray-700">Position/Role</th>
-        <th className="text-left p-3 font-semibold text-gray-700">Duties Description</th>
-        <th className="text-center p-3 font-semibold text-gray-700">Actions</th>
-      </tr>
-    </thead>
-    <tbody>
-      {employmentEntries.length === 0 ? (
-        <tr>
-          <td colSpan={5} className="text-center p-8 text-gray-500">
-            No employment entries yet. Click "Add Employment" below to get started.
-          </td>
-        </tr>
-      ) : (
-        employmentEntries.map((entry) => (
-          <tr key={entry.id} className="border-b hover:bg-gray-50">
-            <td className="p-3">
-              <div className="font-medium">{getOrgName(entry)}</div>
-              <div className="text-xs text-gray-500 mt-1">{getTypeText(entry.type)}</div>
-            </td>
-            <td className="p-3">{getDateRange(entry)}</td>
-            <td className="p-3">{getPosition(entry)}</td>
-            <td className="p-3 max-w-md">
-              <div className="truncate">{entry.duties_description}</div>
-            </td>
-            <td className="p-3 text-center">
-              <div className="flex justify-center gap-2">
-                <button
-                  onClick={() => openEditModal(entry)}
-                  className="text-purple-600 hover:text-purple-800"
-                  title="Edit"
-                >
-                  <Pencil className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => handleDeleteEntry(entry.id)}
-                  className="text-red-600 hover:text-red-800"
-                  title="Delete"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </td>
-          </tr>
-        ))
-      )}
-    </tbody>
-  </table>
-</div>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse">
+            <thead>
+              <tr className="bg-gray-100 border-b">
+                <th className="text-left p-3 font-semibold text-gray-700">Organization/Business</th>
+                <th className="text-left p-3 font-semibold text-gray-700">Period</th>
+                <th className="text-left p-3 font-semibold text-gray-700">Position/Role</th>
+                <th className="text-left p-3 font-semibold text-gray-700">Duties Description</th>
+                <th className="text-center p-3 font-semibold text-gray-700">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {employmentEntries.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="text-center p-8 text-gray-500">
+                    No employment entries yet. Click "Add Employment" below to get started.
+                   </td>
+                </tr>
+              ) : (
+                employmentEntries.map((entry) => (
+                  <tr key={entry.id} className="border-b hover:bg-gray-50">
+                    <td className="p-3">
+                      <div className="font-medium">{getOrgName(entry)}</div>
+                      <div className="text-xs text-gray-500 mt-1">{getTypeText(entry.type)}</div>
+                    </td>
+                    <td className="p-3">{getDateRange(entry)}</td>
+                    <td className="p-3">{getPosition(entry)}</td>
+                    <td className="p-3 max-w-md">
+                      <div className="truncate">{entry.duties_description}</div>
+                    </td>
+                    <td className="p-3 text-center">
+                      <div className="flex justify-center gap-2">
+                        <button
+                          onClick={() => openEditModal(entry)}
+                          disabled={!canEdit}
+                          className={`text-purple-600 hover:text-purple-800 ${!canEdit ? 'opacity-50 cursor-not-allowed' : ''}`}
+                          title="Edit"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteEntry(entry.id)}
+                          disabled={!canEdit}
+                          className={`text-red-600 hover:text-red-800 ${!canEdit ? 'opacity-50 cursor-not-allowed' : ''}`}
+                          title="Delete"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
 
         {/* Add Button */}
         <div className="mt-4">
           <button
             onClick={openAddModal}
-            className="bg-purple-700 text-white px-4 py-2 rounded-lg hover:bg-purple-800 flex items-center gap-2"
+            disabled={!canEdit}
+            className={`bg-purple-700 text-white px-4 py-2 rounded-lg hover:bg-purple-800 flex items-center gap-2 ${!canEdit ? 'opacity-50 cursor-not-allowed' : ''}`}
           >
             <Plus className="w-4 h-4" />
             Add Employment
@@ -978,8 +1095,9 @@ const handleSaveAndContinue = async () => {
           </button>
           <button 
             type="button" 
-            onClick={handleSaveAndContinue} 
-            className="bg-purple-700 text-white px-6 py-2 rounded-lg hover:bg-purple-800"
+            onClick={handleSaveAndContinue}
+            disabled={!canEdit}
+            className={`bg-purple-700 text-white px-6 py-2 rounded-lg hover:bg-purple-800 ${!canEdit ? 'opacity-50 cursor-not-allowed' : ''}`}
           >
             Save & Continue →
           </button>
@@ -995,6 +1113,7 @@ const handleSaveAndContinue = async () => {
         }}
         onSave={handleSaveEntry}
         editingEntry={editingEntry}
+        canEdit={canEdit}
       />
     </div>
   );

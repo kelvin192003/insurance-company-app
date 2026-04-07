@@ -100,8 +100,8 @@ const formatCurrency = (value: any): string => {
   return numValue.toFixed(2);
 };
 
-// Currency Input Component
-const CurrencyInput = ({ label, value, onChange, error }: any) => {
+// Currency Input Component with disabled support
+const CurrencyInput = ({ label, value, onChange, error, disabled = false }: any) => {
   const getNumericValue = (val: any): number => {
     if (val === null || val === undefined || val === '') return 0;
     if (typeof val === 'string') {
@@ -118,6 +118,7 @@ const CurrencyInput = ({ label, value, onChange, error }: any) => {
   }, [value]);
   
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (disabled) return;
     const rawValue = e.target.value.replace(/,/g, '');
     const numValue = parseFloat(rawValue);
     
@@ -155,7 +156,8 @@ const CurrencyInput = ({ label, value, onChange, error }: any) => {
           value={displayValue}
           onChange={handleChange}
           onBlur={handleBlur}
-          className={`w-full pl-12 pr-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-600 ${
+          disabled={disabled}
+          className={`w-full pl-12 pr-4 py-2 text-sm border rounded-lg ${disabled ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-600 ${
             error ? 'border-red-600' : 'border-gray-300'
           }`}
           placeholder="0.00"
@@ -166,8 +168,8 @@ const CurrencyInput = ({ label, value, onChange, error }: any) => {
   );
 };
 
-// Regular Input Component
-const Input = ({ label, register, error, placeholder, type = "text", required = false, name }: any) => (
+// Regular Input Component with disabled support
+const Input = ({ label, register, error, placeholder, type = "text", required = false, name, disabled = false }: any) => (
   <div>
     <label className="form-label text-sm">
       {label}
@@ -176,7 +178,8 @@ const Input = ({ label, register, error, placeholder, type = "text", required = 
     <input
       type={type}
       {...register(name)}
-      className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-600 ${
+      disabled={disabled}
+      className={`w-full px-4 py-2 text-sm border rounded-lg ${disabled ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-600 ${
         error ? 'border-red-600' : 'border-gray-300'
       }`}
       placeholder={placeholder}
@@ -185,8 +188,8 @@ const Input = ({ label, register, error, placeholder, type = "text", required = 
   </div>
 );
 
-// File Upload Component with Preview
-const FileUpload = ({ label, onFileSelect, fileName, filePath, onRemoveFile, required = false, error }: any) => {
+// File Upload Component with Preview and disabled support
+const FileUpload = ({ label, onFileSelect, fileName, filePath, onRemoveFile, required = false, error, disabled = false }: any) => {
   const [localFileName, setLocalFileName] = useState<string | null>(fileName || null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
@@ -215,6 +218,7 @@ const FileUpload = ({ label, onFileSelect, fileName, filePath, onRemoveFile, req
   }, [fileName, filePath, isImage]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (disabled) return;
     const file = e.target.files?.[0];
     if (file) {
       setLocalFileName(file.name);
@@ -233,6 +237,7 @@ const FileUpload = ({ label, onFileSelect, fileName, filePath, onRemoveFile, req
   };
 
   const removeFile = () => {
+    if (disabled) return;
     setLocalFileName(null);
     setPreviewUrl(null);
     setFileSize(null);
@@ -289,17 +294,26 @@ const FileUpload = ({ label, onFileSelect, fileName, filePath, onRemoveFile, req
             type="file"
             accept=".pdf,.jpg,.jpeg,.png"
             onChange={handleFileChange}
+            disabled={disabled}
             className="hidden"
             id={`file-${label.replace(/\s/g, '')}`}
           />
-          <label
-            htmlFor={`file-${label.replace(/\s/g, '')}`}
-            className="flex flex-col items-center cursor-pointer"
-          >
-            <Upload className="w-6 h-6 text-gray-400 mb-1" />
-            <span className="text-xs text-gray-600">Click to upload</span>
-            <span className="text-xs text-gray-400 mt-1">PDF, JPG, PNG (Max 5MB)</span>
-          </label>
+          {!disabled && (
+            <label
+              htmlFor={`file-${label.replace(/\s/g, '')}`}
+              className="flex flex-col items-center cursor-pointer"
+            >
+              <Upload className="w-6 h-6 text-gray-400 mb-1" />
+              <span className="text-xs text-gray-600">Click to upload</span>
+              <span className="text-xs text-gray-400 mt-1">PDF, JPG, PNG (Max 5MB)</span>
+            </label>
+          )}
+          {disabled && (
+            <div className="flex flex-col items-center">
+              <Upload className="w-6 h-6 text-gray-400 mb-1" />
+              <span className="text-xs text-gray-500">Upload disabled - Application locked</span>
+            </div>
+          )}
         </div>
         
         {hasFile && (
@@ -350,14 +364,16 @@ const FileUpload = ({ label, onFileSelect, fileName, filePath, onRemoveFile, req
                     </button>
                   </>
                 )}
-                <button
-                  type="button"
-                  onClick={removeFile}
-                  className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                  title="Remove"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                {!disabled && (
+                  <button
+                    type="button"
+                    onClick={removeFile}
+                    className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                    title="Remove"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -394,8 +410,8 @@ const FileUpload = ({ label, onFileSelect, fileName, filePath, onRemoveFile, req
   );
 };
 
-// Tax Details Modal
-const TaxDetailModal = ({ isOpen, onClose, onSave, editingTax }: any) => {
+// Tax Details Modal with disabled support
+const TaxDetailModal = ({ isOpen, onClose, onSave, editingTax, canEdit = true }: any) => {
   const [taxType, setTaxType] = useState<string>(editingTax?.tax_type || '');
   const [certificateNumber, setCertificateNumber] = useState<string>(editingTax?.certificate_number || '');
   const [dateIssued, setDateIssued] = useState<string>(editingTax?.date_issued || '');
@@ -452,7 +468,8 @@ const TaxDetailModal = ({ isOpen, onClose, onSave, editingTax }: any) => {
             <select
               value={taxType}
               onChange={(e) => setTaxType(e.target.value)}
-              className="w-full px-4 py-2 text-sm border border-gray-300 rounded-lg bg-gray-50 focus:outline-none focus:border-purple-600"
+              disabled={!canEdit}
+              className={`w-full px-4 py-2 text-sm border rounded-lg ${!canEdit ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-600`}
             >
               <option value="">Select Tax Type</option>
               {taxTypes.map(type => (
@@ -468,7 +485,8 @@ const TaxDetailModal = ({ isOpen, onClose, onSave, editingTax }: any) => {
               type="text"
               value={certificateNumber}
               onChange={(e) => setCertificateNumber(e.target.value)}
-              className="w-full px-4 py-2 text-sm border border-gray-300 rounded-lg bg-gray-50 focus:outline-none focus:border-purple-600"
+              disabled={!canEdit}
+              className={`w-full px-4 py-2 text-sm border rounded-lg ${!canEdit ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-600`}
               placeholder="e.g., TAX-2024-12345"
             />
             {errors.certificate_number && <p className="text-red-600 text-xs mt-1">{errors.certificate_number}</p>}
@@ -480,7 +498,8 @@ const TaxDetailModal = ({ isOpen, onClose, onSave, editingTax }: any) => {
               type="date"
               value={dateIssued}
               onChange={(e) => setDateIssued(e.target.value)}
-              className="w-full px-4 py-2 text-sm border border-gray-300 rounded-lg bg-gray-50 focus:outline-none focus:border-purple-600"
+              disabled={!canEdit}
+              className={`w-full px-4 py-2 text-sm border rounded-lg ${!canEdit ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-600`}
             />
             {errors.date_issued && <p className="text-red-600 text-xs mt-1">{errors.date_issued}</p>}
           </div>
@@ -493,13 +512,15 @@ const TaxDetailModal = ({ isOpen, onClose, onSave, editingTax }: any) => {
             >
               Cancel
             </button>
-            <button
-              type="button"
-              onClick={handleSubmit}
-              className="bg-purple-800 text-white px-6 py-2 text-sm rounded-lg hover:bg-purple-900"
-            >
-              Save Tax Detail
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={handleSubmit}
+                className="bg-purple-800 text-white px-6 py-2 text-sm rounded-lg hover:bg-purple-900"
+              >
+                Save Tax Detail
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -507,8 +528,8 @@ const TaxDetailModal = ({ isOpen, onClose, onSave, editingTax }: any) => {
   );
 };
 
-// Asset Modal Component
-const AssetModal = ({ isOpen, onClose, onSave, editingAsset }: any) => {
+// Asset Modal Component with disabled support
+const AssetModal = ({ isOpen, onClose, onSave, editingAsset, canEdit = true }: any) => {
   const [assetType, setAssetType] = useState<string>(editingAsset?.type || 'residential');
   const [howObtained, setHowObtained] = useState<string>(editingAsset?.how_obtained || 'purchase');
   const [location, setLocation] = useState<string>(editingAsset?.location || '');
@@ -564,11 +585,12 @@ const AssetModal = ({ isOpen, onClose, onSave, editingAsset }: any) => {
               <button
                 type="button"
                 onClick={() => setAssetType('residential')}
+                disabled={!canEdit}
                 className={`p-2 text-sm border rounded-lg text-center transition-all flex flex-col items-center gap-1 ${
                   assetType === 'residential'
                     ? 'border-purple-600 bg-purple-50 text-purple-700'
                     : 'border-gray-300 hover:border-purple-300'
-                }`}
+                } ${!canEdit ? 'opacity-50 cursor-not-allowed' : ''}`}
               >
                 <Home className="w-4 h-4" />
                 <span className="text-xs">Residential</span>
@@ -576,11 +598,12 @@ const AssetModal = ({ isOpen, onClose, onSave, editingAsset }: any) => {
               <button
                 type="button"
                 onClick={() => setAssetType('commercial')}
+                disabled={!canEdit}
                 className={`p-2 text-sm border rounded-lg text-center transition-all flex flex-col items-center gap-1 ${
                   assetType === 'commercial'
                     ? 'border-purple-600 bg-purple-50 text-purple-700'
                     : 'border-gray-300 hover:border-purple-300'
-                }`}
+                } ${!canEdit ? 'opacity-50 cursor-not-allowed' : ''}`}
               >
                 <Building className="w-4 h-4" />
                 <span className="text-xs">Commercial</span>
@@ -588,11 +611,12 @@ const AssetModal = ({ isOpen, onClose, onSave, editingAsset }: any) => {
               <button
                 type="button"
                 onClick={() => setAssetType('land')}
+                disabled={!canEdit}
                 className={`p-2 text-sm border rounded-lg text-center transition-all flex flex-col items-center gap-1 ${
                   assetType === 'land'
                     ? 'border-purple-600 bg-purple-50 text-purple-700'
                     : 'border-gray-300 hover:border-purple-300'
-                }`}
+                } ${!canEdit ? 'opacity-50 cursor-not-allowed' : ''}`}
               >
                 <Landmark className="w-4 h-4" />
                 <span className="text-xs">Land</span>
@@ -607,7 +631,8 @@ const AssetModal = ({ isOpen, onClose, onSave, editingAsset }: any) => {
               type="text"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
-              className="w-full px-4 py-2 text-sm border border-gray-300 rounded-lg bg-gray-50 focus:outline-none focus:border-purple-600"
+              disabled={!canEdit}
+              className={`w-full px-4 py-2 text-sm border rounded-lg ${!canEdit ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-600`}
               placeholder="e.g., House No. 123, East Legon, Accra"
             />
             {errors.location && <p className="text-red-600 text-xs mt-1">{errors.location}</p>}
@@ -618,7 +643,8 @@ const AssetModal = ({ isOpen, onClose, onSave, editingAsset }: any) => {
             <select
               value={howObtained}
               onChange={(e) => setHowObtained(e.target.value)}
-              className="w-full px-4 py-2 text-sm border border-gray-300 rounded-lg bg-gray-50 focus:outline-none focus:border-purple-600"
+              disabled={!canEdit}
+              className={`w-full px-4 py-2 text-sm border rounded-lg ${!canEdit ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-600`}
             >
               <option value="purchase">Purchase</option>
               <option value="inheritance">Inheritance</option>
@@ -634,7 +660,8 @@ const AssetModal = ({ isOpen, onClose, onSave, editingAsset }: any) => {
                 type="text"
                 value={yearAcquired}
                 onChange={(e) => setYearAcquired(e.target.value)}
-                className="w-full px-4 py-2 text-sm border border-gray-300 rounded-lg bg-gray-50 focus:outline-none focus:border-purple-600"
+                disabled={!canEdit}
+                className={`w-full px-4 py-2 text-sm border rounded-lg ${!canEdit ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-600`}
                 placeholder="e.g., 2020"
                 maxLength={4}
               />
@@ -646,7 +673,8 @@ const AssetModal = ({ isOpen, onClose, onSave, editingAsset }: any) => {
                 type="text"
                 value={estimatedValue}
                 onChange={(e) => setEstimatedValue(e.target.value)}
-                className="w-full px-4 py-2 text-sm border border-gray-300 rounded-lg bg-gray-50 focus:outline-none focus:border-purple-600"
+                disabled={!canEdit}
+                className={`w-full px-4 py-2 text-sm border rounded-lg ${!canEdit ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-600`}
                 placeholder="e.g., 600,000"
               />
               {errors.estimated_value && <p className="text-red-600 text-xs mt-1">{errors.estimated_value}</p>}
@@ -659,7 +687,8 @@ const AssetModal = ({ isOpen, onClose, onSave, editingAsset }: any) => {
               id="documentation"
               checked={documentationAvailable}
               onChange={(e) => setDocumentationAvailable(e.target.checked)}
-              className="w-4 h-4"
+              disabled={!canEdit}
+              className="w-4 h-4 disabled:opacity-50"
             />
             <label htmlFor="documentation" className="form-label text-sm mb-0">
               Documentation available (title deed, lease agreement, etc.)
@@ -674,13 +703,15 @@ const AssetModal = ({ isOpen, onClose, onSave, editingAsset }: any) => {
             >
               Cancel
             </button>
-            <button
-              type="button"
-              onClick={handleSubmit}
-              className="bg-purple-800 text-white px-6 py-2 text-sm rounded-lg hover:bg-purple-900"
-            >
-              Save Asset
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={handleSubmit}
+                className="bg-purple-800 text-white px-6 py-2 text-sm rounded-lg hover:bg-purple-900"
+              >
+                Save Asset
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -706,6 +737,11 @@ const EconomicStatus: React.FC = () => {
   const [taxCertificateError, setTaxCertificateError] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
   
+  // Status-based editing states
+  const [canEdit, setCanEdit] = useState(true);
+  const [applicationStatus, setApplicationStatus] = useState<string>('draft');
+  const [statusMessage, setStatusMessage] = useState<string>('');
+  
   const [currentAssetsTotal, setCurrentAssetsTotal] = useState<number>(0);
   const [marketableSecuritiesTotal, setMarketableSecuritiesTotal] = useState<number>(0);
   const [propertyTotal, setPropertyTotal] = useState<number>(0);
@@ -714,6 +750,34 @@ const EconomicStatus: React.FC = () => {
   const [outstandingLoansTotal, setOutstandingLoansTotal] = useState<number>(0);
   const [totalLiabilities, setTotalLiabilities] = useState<number>(0);
   const [excessAssets, setExcessAssets] = useState<number>(0);
+
+  // Check application status for edit permissions
+  useEffect(() => {
+    const checkEditPermission = async () => {
+      try {
+        const status = await api.getApplicationStatus();
+        setApplicationStatus(status.status);
+        
+        const editable = ['draft', 'submitted', 'pending'].includes(status.status);
+        setCanEdit(editable);
+        
+        if (status.status === 'under_review') {
+          setStatusMessage('⏳ Your application is under review. You cannot make changes at this time.');
+        } else if (status.status === 'approved') {
+          setStatusMessage('✅ Your application has been approved. No further changes are allowed.');
+        } else if (status.status === 'rejected') {
+          setStatusMessage('❌ Your application was rejected. Please contact support.');
+        } else if (status.status === 'pending') {
+          setStatusMessage('📝 Additional information requested. Please update the required fields.');
+        } else if (status.status === 'submitted') {
+          setStatusMessage('✓ Your application has been submitted. You can still make changes until review begins.');
+        }
+      } catch (error) {
+        console.error('Error checking application status:', error);
+      }
+    };
+    checkEditPermission();
+  }, []);
 
   const {
     register,
@@ -864,6 +928,11 @@ const EconomicStatus: React.FC = () => {
   }, [setValue]);
 
   const saveToBackend = async (data: any) => {
+    if (!canEdit) {
+      alert('You cannot save because your application is ' + applicationStatus);
+      throw new Error('Cannot save - application locked');
+    }
+    
     try {
       if (data instanceof FormData) {
         return await api.saveEconomicStatus(data);
@@ -876,6 +945,8 @@ const EconomicStatus: React.FC = () => {
   };
 
   const handleAddAsset = async (asset: Asset) => {
+    if (!canEdit) return;
+    
     const existingIndex = assets.findIndex(a => a.id === asset.id);
     let newAssets;
     if (existingIndex >= 0) {
@@ -890,6 +961,7 @@ const EconomicStatus: React.FC = () => {
   };
 
   const handleDeleteAsset = async (id: string) => {
+    if (!canEdit) return;
     if (confirm('Are you sure you want to delete this asset?')) {
       const newAssets = assets.filter(a => a.id !== id);
       setAssets(newAssets);
@@ -899,6 +971,8 @@ const EconomicStatus: React.FC = () => {
   };
 
   const handleAddTaxDetail = async (tax: TaxDetail) => {
+    if (!canEdit) return;
+    
     const existingIndex = taxDetails.findIndex(t => t.id === tax.id);
     let newTaxDetails;
     if (existingIndex >= 0) {
@@ -913,6 +987,7 @@ const EconomicStatus: React.FC = () => {
   };
 
   const handleDeleteTaxDetail = async (id: string) => {
+    if (!canEdit) return;
     if (confirm('Are you sure you want to delete this tax detail?')) {
       const newTaxDetails = taxDetails.filter(t => t.id !== id);
       setTaxDetails(newTaxDetails);
@@ -961,6 +1036,11 @@ const EconomicStatus: React.FC = () => {
   };
 
   const onSubmit = async (data: EconomicStatusForm) => {
+    if (!canEdit) {
+      alert('You cannot save because your application is ' + applicationStatus);
+      return;
+    }
+    
     if (!taxCertificateName && !taxCertificatePath && !taxClearanceFile) {
       setTaxCertificateError('Tax clearance certificate is required');
       alert('Please upload the Tax Clearance Certificate');
@@ -1014,6 +1094,7 @@ const EconomicStatus: React.FC = () => {
     return (
       <div className="max-w-5xl mx-auto p-4">
         <div className="bg-white rounded-lg shadow-md p-6 text-center">
+          <div className="w-8 h-8 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
           <p className="text-gray-600">Loading...</p>
         </div>
       </div>
@@ -1027,6 +1108,19 @@ const EconomicStatus: React.FC = () => {
           <h1 className="text-2xl font-bold text-purple-900">Economic Status</h1>
           <p className="text-gray-600 mt-1">All fields marked with <span className="text-red-600">*</span> are required</p>
         </div>
+
+        {/* Status Banner */}
+        {statusMessage && (
+          <div className={`mb-4 p-3 rounded-lg ${
+            applicationStatus === 'under_review' ? 'bg-yellow-50 border border-yellow-200 text-yellow-800' :
+            applicationStatus === 'approved' ? 'bg-green-50 border border-green-200 text-green-800' :
+            applicationStatus === 'rejected' ? 'bg-red-50 border border-red-200 text-red-800' :
+            applicationStatus === 'pending' ? 'bg-orange-50 border border-orange-200 text-orange-800' :
+            'bg-blue-50 border border-blue-200 text-blue-800'
+          }`}>
+            <p className="text-sm">{statusMessage}</p>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
           {/* Section 4.9: Tax Details */}
@@ -1042,6 +1136,7 @@ const EconomicStatus: React.FC = () => {
                   error={errors.ghana_card_tin} 
                   placeholder="e.g., GHA-123456789-1" 
                   required 
+                  disabled={!canEdit}
                 />
               </div>
             </div>
@@ -1049,17 +1144,19 @@ const EconomicStatus: React.FC = () => {
             <div className="mt-4">
               <div className="flex justify-between items-center mb-3">
                 <label className="form-label font-medium">Tax Certificates</label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingTax(null);
-                    setIsTaxModalOpen(true);
-                  }}
-                  className="text-purple-600 text-sm hover:text-purple-800 flex items-center gap-1"
-                >
-                  <Plus className="w-4 h-4" />
-                  Add Tax Detail
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingTax(null);
+                      setIsTaxModalOpen(true);
+                    }}
+                    className="text-purple-600 text-sm hover:text-purple-800 flex items-center gap-1"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Add Tax Detail
+                  </button>
+                )}
               </div>
 
               {taxDetails.length === 0 ? (
@@ -1076,23 +1173,27 @@ const EconomicStatus: React.FC = () => {
                         <div className="text-xs text-gray-600">Issued: {tax.date_issued}</div>
                       </div>
                       <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingTax(tax);
-                            setIsTaxModalOpen(true);
-                          }}
-                          className="text-purple-600 hover:text-purple-800"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteTaxDetail(tax.id)}
-                          className="text-red-600 hover:text-red-800"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {canEdit && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingTax(tax);
+                                setIsTaxModalOpen(true);
+                              }}
+                              className="text-purple-600 hover:text-purple-800"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteTaxDetail(tax.id)}
+                              className="text-red-600 hover:text-red-800"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -1113,6 +1214,7 @@ const EconomicStatus: React.FC = () => {
                 onRemoveFile={handleTaxCertificateRemove}
                 required={true}
                 error={taxCertificateError}
+                disabled={!canEdit}
               />
               <FileUpload 
                 label="Property Tax Receipt (if any)"
@@ -1121,6 +1223,7 @@ const EconomicStatus: React.FC = () => {
                 filePath={propertyTaxPath}
                 onRemoveFile={handlePropertyTaxRemove}
                 required={false}
+                disabled={!canEdit}
               />
             </div>
           </div>
@@ -1139,6 +1242,7 @@ const EconomicStatus: React.FC = () => {
                     type="radio" 
                     value="yes" 
                     {...register('owns_assets')}
+                    disabled={!canEdit}
                     onChange={() => {
                       setValue('owns_assets', 'yes');
                     }}
@@ -1150,6 +1254,7 @@ const EconomicStatus: React.FC = () => {
                     type="radio" 
                     value="no" 
                     {...register('owns_assets')}
+                    disabled={!canEdit}
                     onChange={() => {
                       setValue('owns_assets', 'no');
                       setAssets([]);
@@ -1166,17 +1271,19 @@ const EconomicStatus: React.FC = () => {
               <div className="mt-4">
                 <div className="flex justify-between items-center mb-3">
                   <label className="form-label text-sm font-medium">Assets List</label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingAsset(null);
-                      setIsAssetModalOpen(true);
-                    }}
-                    className="text-purple-600 text-sm hover:text-purple-800 flex items-center gap-1"
-                  >
-                    <Plus className="w-4 h-4" />
-                    Add Asset
-                  </button>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingAsset(null);
+                        setIsAssetModalOpen(true);
+                      }}
+                      className="text-purple-600 text-sm hover:text-purple-800 flex items-center gap-1"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Add Asset
+                    </button>
+                  )}
                 </div>
 
                 {assets.length === 0 ? (
@@ -1199,25 +1306,27 @@ const EconomicStatus: React.FC = () => {
                             Obtained: {asset.how_obtained} | Year: {asset.year_acquired} | Value: GHS {formatCurrency(asset.estimated_value)}
                           </div>
                         </div>
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingAsset(asset);
-                              setIsAssetModalOpen(true);
-                            }}
-                            className="text-purple-600 hover:text-purple-800"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteAsset(asset.id)}
-                            className="text-red-600 hover:text-red-800"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
+                        {canEdit && (
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingAsset(asset);
+                                setIsAssetModalOpen(true);
+                              }}
+                              className="text-purple-600 hover:text-purple-800"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteAsset(asset.id)}
+                              className="text-red-600 hover:text-red-800"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -1233,12 +1342,12 @@ const EconomicStatus: React.FC = () => {
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <h3 className="md:col-span-2 text-md font-medium text-gray-700 mb-2">Current Assets</h3>
-              <CurrencyInput label="Cash on Hand" value={watchedValues.cash_on_hand || 0} onChange={(val: number) => setValue('cash_on_hand', val)} error={errors.cash_on_hand} />
-              <CurrencyInput label="Current Account" value={watchedValues.current_account || 0} onChange={(val: number) => setValue('current_account', val)} error={errors.current_account} />
-              <CurrencyInput label="Savings Account" value={watchedValues.savings_account || 0} onChange={(val: number) => setValue('savings_account', val)} error={errors.savings_account} />
-              <CurrencyInput label="Fixed Deposits" value={watchedValues.fixed_deposits || 0} onChange={(val: number) => setValue('fixed_deposits', val)} error={errors.fixed_deposits} />
-              <CurrencyInput label="Loans to Others" value={watchedValues.loans_to_others || 0} onChange={(val: number) => setValue('loans_to_others', val)} error={errors.loans_to_others} />
-              <CurrencyInput label="Prepayments" value={watchedValues.prepayments || 0} onChange={(val: number) => setValue('prepayments', val)} error={errors.prepayments} />
+              <CurrencyInput label="Cash on Hand" value={watchedValues.cash_on_hand || 0} onChange={(val: number) => setValue('cash_on_hand', val)} error={errors.cash_on_hand} disabled={!canEdit} />
+              <CurrencyInput label="Current Account" value={watchedValues.current_account || 0} onChange={(val: number) => setValue('current_account', val)} error={errors.current_account} disabled={!canEdit} />
+              <CurrencyInput label="Savings Account" value={watchedValues.savings_account || 0} onChange={(val: number) => setValue('savings_account', val)} error={errors.savings_account} disabled={!canEdit} />
+              <CurrencyInput label="Fixed Deposits" value={watchedValues.fixed_deposits || 0} onChange={(val: number) => setValue('fixed_deposits', val)} error={errors.fixed_deposits} disabled={!canEdit} />
+              <CurrencyInput label="Loans to Others" value={watchedValues.loans_to_others || 0} onChange={(val: number) => setValue('loans_to_others', val)} error={errors.loans_to_others} disabled={!canEdit} />
+              <CurrencyInput label="Prepayments" value={watchedValues.prepayments || 0} onChange={(val: number) => setValue('prepayments', val)} error={errors.prepayments} disabled={!canEdit} />
             </div>
             <div className="mt-4 p-3 bg-purple-50 rounded-lg">
               <div className="flex justify-between items-center">
@@ -1249,10 +1358,10 @@ const EconomicStatus: React.FC = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6">
               <h3 className="md:col-span-2 text-md font-medium text-gray-700 mb-2">Marketable Securities</h3>
-              <CurrencyInput label="Investment in Shares" value={watchedValues.investment_shares || 0} onChange={(val: number) => setValue('investment_shares', val)} error={errors.investment_shares} />
-              <CurrencyInput label="Investment in Unit Trusts" value={watchedValues.unit_trusts || 0} onChange={(val: number) => setValue('unit_trusts', val)} error={errors.unit_trusts} />
-              <CurrencyInput label="Treasury Bills" value={watchedValues.treasury_bills || 0} onChange={(val: number) => setValue('treasury_bills', val)} error={errors.treasury_bills} />
-              <CurrencyInput label="Other Securities" value={watchedValues.other_securities || 0} onChange={(val: number) => setValue('other_securities', val)} error={errors.other_securities} />
+              <CurrencyInput label="Investment in Shares" value={watchedValues.investment_shares || 0} onChange={(val: number) => setValue('investment_shares', val)} error={errors.investment_shares} disabled={!canEdit} />
+              <CurrencyInput label="Investment in Unit Trusts" value={watchedValues.unit_trusts || 0} onChange={(val: number) => setValue('unit_trusts', val)} error={errors.unit_trusts} disabled={!canEdit} />
+              <CurrencyInput label="Treasury Bills" value={watchedValues.treasury_bills || 0} onChange={(val: number) => setValue('treasury_bills', val)} error={errors.treasury_bills} disabled={!canEdit} />
+              <CurrencyInput label="Other Securities" value={watchedValues.other_securities || 0} onChange={(val: number) => setValue('other_securities', val)} error={errors.other_securities} disabled={!canEdit} />
             </div>
             <div className="mt-4 p-3 bg-purple-50 rounded-lg">
               <div className="flex justify-between items-center">
@@ -1263,13 +1372,13 @@ const EconomicStatus: React.FC = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6">
               <h3 className="md:col-span-2 text-md font-medium text-gray-700 mb-2">Property (Monetary Values)</h3>
-              <CurrencyInput label="Buildings" value={watchedValues.buildings || 0} onChange={(val: number) => setValue('buildings', val)} error={errors.buildings} />
-              <CurrencyInput label="Vehicles" value={watchedValues.vehicles || 0} onChange={(val: number) => setValue('vehicles', val)} error={errors.vehicles} />
-              <CurrencyInput label="Furniture" value={watchedValues.furniture || 0} onChange={(val: number) => setValue('furniture', val)} error={errors.furniture} />
-              <CurrencyInput label="Equipment/Appliances" value={watchedValues.equipment || 0} onChange={(val: number) => setValue('equipment', val)} error={errors.equipment} />
-              <CurrencyInput label="Jewellery, Valuables" value={watchedValues.jewellery || 0} onChange={(val: number) => setValue('jewellery', val)} error={errors.jewellery} />
-              <CurrencyInput label="Other Personal Property" value={watchedValues.other_personal_property || 0} onChange={(val: number) => setValue('other_personal_property', val)} error={errors.other_personal_property} />
-              <CurrencyInput label="Land" value={watchedValues.land || 0} onChange={(val: number) => setValue('land', val)} error={errors.land} />
+              <CurrencyInput label="Buildings" value={watchedValues.buildings || 0} onChange={(val: number) => setValue('buildings', val)} error={errors.buildings} disabled={!canEdit} />
+              <CurrencyInput label="Vehicles" value={watchedValues.vehicles || 0} onChange={(val: number) => setValue('vehicles', val)} error={errors.vehicles} disabled={!canEdit} />
+              <CurrencyInput label="Furniture" value={watchedValues.furniture || 0} onChange={(val: number) => setValue('furniture', val)} error={errors.furniture} disabled={!canEdit} />
+              <CurrencyInput label="Equipment/Appliances" value={watchedValues.equipment || 0} onChange={(val: number) => setValue('equipment', val)} error={errors.equipment} disabled={!canEdit} />
+              <CurrencyInput label="Jewellery, Valuables" value={watchedValues.jewellery || 0} onChange={(val: number) => setValue('jewellery', val)} error={errors.jewellery} disabled={!canEdit} />
+              <CurrencyInput label="Other Personal Property" value={watchedValues.other_personal_property || 0} onChange={(val: number) => setValue('other_personal_property', val)} error={errors.other_personal_property} disabled={!canEdit} />
+              <CurrencyInput label="Land" value={watchedValues.land || 0} onChange={(val: number) => setValue('land', val)} error={errors.land} disabled={!canEdit} />
             </div>
             <div className="mt-4 p-3 bg-purple-50 rounded-lg">
               <div className="flex justify-between items-center">
@@ -1291,10 +1400,10 @@ const EconomicStatus: React.FC = () => {
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <h3 className="md:col-span-2 text-md font-medium text-gray-700 mb-2">Current Liabilities</h3>
-              <CurrencyInput label="Home/Car Insurance" value={watchedValues.home_car_insurance || 0} onChange={(val: number) => setValue('home_car_insurance', val)} error={errors.home_car_insurance} />
-              <CurrencyInput label="Accrued Rent & Rates" value={watchedValues.accrued_rent_rates || 0} onChange={(val: number) => setValue('accrued_rent_rates', val)} error={errors.accrued_rent_rates} />
-              <CurrencyInput label="Accrued Taxes" value={watchedValues.accrued_taxes || 0} onChange={(val: number) => setValue('accrued_taxes', val)} error={errors.accrued_taxes} />
-              <CurrencyInput label="Other Accruals" value={watchedValues.other_accruals || 0} onChange={(val: number) => setValue('other_accruals', val)} error={errors.other_accruals} />
+              <CurrencyInput label="Home/Car Insurance" value={watchedValues.home_car_insurance || 0} onChange={(val: number) => setValue('home_car_insurance', val)} error={errors.home_car_insurance} disabled={!canEdit} />
+              <CurrencyInput label="Accrued Rent & Rates" value={watchedValues.accrued_rent_rates || 0} onChange={(val: number) => setValue('accrued_rent_rates', val)} error={errors.accrued_rent_rates} disabled={!canEdit} />
+              <CurrencyInput label="Accrued Taxes" value={watchedValues.accrued_taxes || 0} onChange={(val: number) => setValue('accrued_taxes', val)} error={errors.accrued_taxes} disabled={!canEdit} />
+              <CurrencyInput label="Other Accruals" value={watchedValues.other_accruals || 0} onChange={(val: number) => setValue('other_accruals', val)} error={errors.other_accruals} disabled={!canEdit} />
             </div>
             <div className="mt-4 p-3 bg-red-50 rounded-lg">
               <div className="flex justify-between items-center">
@@ -1305,11 +1414,11 @@ const EconomicStatus: React.FC = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-6">
               <h3 className="md:col-span-2 text-md font-medium text-gray-700 mb-2">Outstanding Loans</h3>
-              <CurrencyInput label="Car Loan" value={watchedValues.car_loan || 0} onChange={(val: number) => setValue('car_loan', val)} error={errors.car_loan} />
-              <CurrencyInput label="Housing Loan" value={watchedValues.housing_loan || 0} onChange={(val: number) => setValue('housing_loan', val)} error={errors.housing_loan} />
-              <CurrencyInput label="Bank Loans/Overdrafts" value={watchedValues.bank_loans_overdrafts || 0} onChange={(val: number) => setValue('bank_loans_overdrafts', val)} error={errors.bank_loans_overdrafts} />
-              <CurrencyInput label="Personal Loans" value={watchedValues.personal_loans || 0} onChange={(val: number) => setValue('personal_loans', val)} error={errors.personal_loans} />
-              <CurrencyInput label="Other Loans" value={watchedValues.other_loans || 0} onChange={(val: number) => setValue('other_loans', val)} error={errors.other_loans} />
+              <CurrencyInput label="Car Loan" value={watchedValues.car_loan || 0} onChange={(val: number) => setValue('car_loan', val)} error={errors.car_loan} disabled={!canEdit} />
+              <CurrencyInput label="Housing Loan" value={watchedValues.housing_loan || 0} onChange={(val: number) => setValue('housing_loan', val)} error={errors.housing_loan} disabled={!canEdit} />
+              <CurrencyInput label="Bank Loans/Overdrafts" value={watchedValues.bank_loans_overdrafts || 0} onChange={(val: number) => setValue('bank_loans_overdrafts', val)} error={errors.bank_loans_overdrafts} disabled={!canEdit} />
+              <CurrencyInput label="Personal Loans" value={watchedValues.personal_loans || 0} onChange={(val: number) => setValue('personal_loans', val)} error={errors.personal_loans} disabled={!canEdit} />
+              <CurrencyInput label="Other Loans" value={watchedValues.other_loans || 0} onChange={(val: number) => setValue('other_loans', val)} error={errors.other_loans} disabled={!canEdit} />
             </div>
             <div className="mt-4 p-3 bg-red-50 rounded-lg">
               <div className="flex justify-between items-center">
@@ -1362,7 +1471,7 @@ const EconomicStatus: React.FC = () => {
             <button type="button" onClick={() => navigate('/employment')} className="px-6 py-2 border border-gray-300 rounded-lg hover:bg-gray-50">
               ← Back
             </button>
-            <button type="submit" disabled={isSubmitting} className="bg-purple-700 text-white px-6 py-2 rounded-lg hover:bg-purple-800 disabled:opacity-50">
+            <button type="submit" disabled={isSubmitting || !canEdit} className="bg-purple-700 text-white px-6 py-2 rounded-lg hover:bg-purple-800 disabled:opacity-50">
               {isSubmitting ? 'Saving...' : 'Save & Continue →'}
             </button>
           </div>
@@ -1370,8 +1479,8 @@ const EconomicStatus: React.FC = () => {
       </div>
 
       {/* Modals */}
-      <TaxDetailModal isOpen={isTaxModalOpen} onClose={() => { setIsTaxModalOpen(false); setEditingTax(null); }} onSave={handleAddTaxDetail} editingTax={editingTax} />
-      <AssetModal isOpen={isAssetModalOpen} onClose={() => { setIsAssetModalOpen(false); setEditingAsset(null); }} onSave={handleAddAsset} editingAsset={editingAsset} />
+      <TaxDetailModal isOpen={isTaxModalOpen} onClose={() => { setIsTaxModalOpen(false); setEditingTax(null); }} onSave={handleAddTaxDetail} editingTax={editingTax} canEdit={canEdit} />
+      <AssetModal isOpen={isAssetModalOpen} onClose={() => { setIsAssetModalOpen(false); setEditingAsset(null); }} onSave={handleAddAsset} editingAsset={editingAsset} canEdit={canEdit} />
     </div>
   );
 };

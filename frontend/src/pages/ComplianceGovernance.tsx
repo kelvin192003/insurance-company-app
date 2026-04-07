@@ -161,8 +161,8 @@ const complianceGovernanceSchema = z.object({
 
 type ComplianceGovernanceForm = z.infer<typeof complianceGovernanceSchema>;
 
-// Input Component
-const Input = ({ label, name, register, error, placeholder, type = "text", required = false }: any) => (
+// Input Component with disabled support
+const Input = ({ label, name, register, error, placeholder, type = "text", required = false, disabled = false }: any) => (
   <div>
     <label className="form-label text-sm">
       {label}
@@ -171,7 +171,8 @@ const Input = ({ label, name, register, error, placeholder, type = "text", requi
     <input
       type={type}
       {...register(name)}
-      className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-600 ${
+      disabled={disabled}
+      className={`w-full px-4 py-2 text-sm border rounded-lg ${disabled ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-600 ${
         error ? 'border-red-600' : 'border-gray-300'
       }`}
       placeholder={placeholder}
@@ -180,8 +181,8 @@ const Input = ({ label, name, register, error, placeholder, type = "text", requi
   </div>
 );
 
-// Textarea Component
-const Textarea = ({ label, name, register, error, placeholder, required = false, rows = 3 }: any) => (
+// Textarea Component with disabled support
+const Textarea = ({ label, name, register, error, placeholder, required = false, rows = 3, disabled = false }: any) => (
   <div>
     <label className="form-label text-sm">
       {label}
@@ -189,8 +190,9 @@ const Textarea = ({ label, name, register, error, placeholder, required = false,
     </label>
     <textarea
       {...register(name)}
+      disabled={disabled}
       rows={rows}
-      className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-600 ${
+      className={`w-full px-4 py-2 text-sm border rounded-lg ${disabled ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-600 ${
         error ? 'border-red-600' : 'border-gray-300'
       }`}
       placeholder={placeholder}
@@ -199,8 +201,8 @@ const Textarea = ({ label, name, register, error, placeholder, required = false,
   </div>
 );
 
-// Modal Input Component
-const ModalInput = ({ label, value, onChange, error, placeholder, type = "text", required = false }: any) => (
+// Modal Input Component with disabled support
+const ModalInput = ({ label, value, onChange, error, placeholder, type = "text", required = false, disabled = false }: any) => (
   <div>
     <label className="form-label text-sm">
       {label}
@@ -210,7 +212,8 @@ const ModalInput = ({ label, value, onChange, error, placeholder, type = "text",
       type={type}
       value={value || ''}
       onChange={onChange}
-      className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-600 ${
+      disabled={disabled}
+      className={`w-full px-4 py-2 text-sm border rounded-lg ${disabled ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-600 ${
         error ? 'border-red-600' : 'border-gray-300'
       }`}
       placeholder={placeholder}
@@ -219,8 +222,8 @@ const ModalInput = ({ label, value, onChange, error, placeholder, type = "text",
   </div>
 );
 
-// Modal Textarea Component
-const ModalTextarea = ({ label, value, onChange, error, placeholder, required = false, rows = 3 }: any) => (
+// Modal Textarea Component with disabled support
+const ModalTextarea = ({ label, value, onChange, error, placeholder, required = false, rows = 3, disabled = false }: any) => (
   <div>
     <label className="form-label text-sm">
       {label}
@@ -230,7 +233,8 @@ const ModalTextarea = ({ label, value, onChange, error, placeholder, required = 
       rows={rows}
       value={value || ''}
       onChange={onChange}
-      className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-600 ${
+      disabled={disabled}
+      className={`w-full px-4 py-2 text-sm border rounded-lg ${disabled ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-600 ${
         error ? 'border-red-600' : 'border-gray-300'
       }`}
       placeholder={placeholder}
@@ -239,8 +243,8 @@ const ModalTextarea = ({ label, value, onChange, error, placeholder, required = 
   </div>
 );
 
-// Modal for Current Institution
-const CurrentInstitutionModal = ({ isOpen, onClose, onSave, editingItem }: any) => {
+// Modal for Current Institution with disabled support
+const CurrentInstitutionModal = ({ isOpen, onClose, onSave, editingItem, canEdit = true }: any) => {
   const [institutionName, setInstitutionName] = useState(editingItem?.institution_name || '');
   const [fromDate, setFromDate] = useState(editingItem?.from_date || '');
   const [toDate, setToDate] = useState(editingItem?.to_date || '');
@@ -248,6 +252,7 @@ const CurrentInstitutionModal = ({ isOpen, onClose, onSave, editingItem }: any) 
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const handleCapacityToggle = (capacity: string) => {
+    if (!canEdit) return;
     setCapacities(prev =>
       prev.includes(capacity)
         ? prev.filter(c => c !== capacity)
@@ -296,7 +301,8 @@ const CurrentInstitutionModal = ({ isOpen, onClose, onSave, editingItem }: any) 
             <select
               value={institutionName}
               onChange={(e) => setInstitutionName(e.target.value)}
-              className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-600 ${
+              disabled={!canEdit}
+              className={`w-full px-4 py-2 text-sm border rounded-lg ${!canEdit ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-600 ${
                 errors.institution_name ? 'border-red-600' : 'border-gray-300'
               }`}
             >
@@ -317,6 +323,7 @@ const CurrentInstitutionModal = ({ isOpen, onClose, onSave, editingItem }: any) 
               placeholder="YYYY-MM"
               required
               error={errors.from_date}
+              disabled={!canEdit}
             />
             <ModalInput 
               label="To Date" 
@@ -325,6 +332,7 @@ const CurrentInstitutionModal = ({ isOpen, onClose, onSave, editingItem }: any) 
               type="month"
               placeholder="YYYY-MM (leave blank if current)"
               error={errors.to_date}
+              disabled={!canEdit}
             />
           </div>
 
@@ -332,11 +340,12 @@ const CurrentInstitutionModal = ({ isOpen, onClose, onSave, editingItem }: any) 
             <label className="form-label text-sm">Capacity <span className="text-red-600">*</span></label>
             <div className="space-y-2 mt-1">
               {capacityOptions.map(option => (
-                <label key={option} className="flex items-center gap-2">
+                <label key={option} className={`flex items-center gap-2 ${!canEdit ? 'opacity-50' : ''}`}>
                   <input
                     type="checkbox"
                     checked={capacities.includes(option)}
                     onChange={() => handleCapacityToggle(option)}
+                    disabled={!canEdit}
                     className="w-4 h-4"
                   />
                   <span className="text-sm">{option}</span>
@@ -354,13 +363,15 @@ const CurrentInstitutionModal = ({ isOpen, onClose, onSave, editingItem }: any) 
             >
               Cancel
             </button>
-            <button
-              type="button"
-              onClick={handleSubmit}
-              className="bg-purple-800 text-white px-6 py-2 text-sm rounded-lg hover:bg-purple-900"
-            >
-              Save Institution
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={handleSubmit}
+                className="bg-purple-800 text-white px-6 py-2 text-sm rounded-lg hover:bg-purple-900"
+              >
+                Save Institution
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -368,8 +379,8 @@ const CurrentInstitutionModal = ({ isOpen, onClose, onSave, editingItem }: any) 
   );
 };
 
-// Modal for Previous Institution
-const PreviousInstitutionModal = ({ isOpen, onClose, onSave, editingItem }: any) => {
+// Modal for Previous Institution with disabled support
+const PreviousInstitutionModal = ({ isOpen, onClose, onSave, editingItem, canEdit = true }: any) => {
   const [institutionName, setInstitutionName] = useState(editingItem?.institution_name || '');
   const [fromDate, setFromDate] = useState(editingItem?.from_date || '');
   const [toDate, setToDate] = useState(editingItem?.to_date || '');
@@ -378,6 +389,7 @@ const PreviousInstitutionModal = ({ isOpen, onClose, onSave, editingItem }: any)
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const handleCapacityToggle = (capacity: string) => {
+    if (!canEdit) return;
     setCapacities(prev =>
       prev.includes(capacity)
         ? prev.filter(c => c !== capacity)
@@ -429,7 +441,8 @@ const PreviousInstitutionModal = ({ isOpen, onClose, onSave, editingItem }: any)
             <select
               value={institutionName}
               onChange={(e) => setInstitutionName(e.target.value)}
-              className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-600 ${
+              disabled={!canEdit}
+              className={`w-full px-4 py-2 text-sm border rounded-lg ${!canEdit ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-600 ${
                 errors.institution_name ? 'border-red-600' : 'border-gray-300'
               }`}
             >
@@ -450,6 +463,7 @@ const PreviousInstitutionModal = ({ isOpen, onClose, onSave, editingItem }: any)
               placeholder="YYYY-MM"
               required
               error={errors.from_date}
+              disabled={!canEdit}
             />
             <ModalInput 
               label="To Date" 
@@ -459,6 +473,7 @@ const PreviousInstitutionModal = ({ isOpen, onClose, onSave, editingItem }: any)
               placeholder="YYYY-MM"
               required
               error={errors.to_date}
+              disabled={!canEdit}
             />
           </div>
 
@@ -466,11 +481,12 @@ const PreviousInstitutionModal = ({ isOpen, onClose, onSave, editingItem }: any)
             <label className="form-label text-sm">Capacity <span className="text-red-600">*</span></label>
             <div className="space-y-2 mt-1">
               {capacityOptions.map(option => (
-                <label key={option} className="flex items-center gap-2">
+                <label key={option} className={`flex items-center gap-2 ${!canEdit ? 'opacity-50' : ''}`}>
                   <input
                     type="checkbox"
                     checked={capacities.includes(option)}
                     onChange={() => handleCapacityToggle(option)}
+                    disabled={!canEdit}
                     className="w-4 h-4"
                   />
                   <span className="text-sm">{option}</span>
@@ -488,6 +504,7 @@ const PreviousInstitutionModal = ({ isOpen, onClose, onSave, editingItem }: any)
             required
             rows={3}
             error={errors.reason_for_leaving}
+            disabled={!canEdit}
           />
 
           <div className="flex justify-end gap-3 pt-4 border-t">
@@ -498,13 +515,15 @@ const PreviousInstitutionModal = ({ isOpen, onClose, onSave, editingItem }: any)
             >
               Cancel
             </button>
-            <button
-              type="button"
-              onClick={handleSubmit}
-              className="bg-purple-800 text-white px-6 py-2 text-sm rounded-lg hover:bg-purple-900"
-            >
-              Save Institution
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={handleSubmit}
+                className="bg-purple-800 text-white px-6 py-2 text-sm rounded-lg hover:bg-purple-900"
+              >
+                Save Institution
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -529,6 +548,11 @@ const ComplianceGovernance: React.FC = () => {
     misconduct: false,
   });
   const [isLoading, setIsLoading] = useState(true);
+  
+  // Status-based editing states
+  const [canEdit, setCanEdit] = useState(true);
+  const [applicationStatus, setApplicationStatus] = useState<string>('draft');
+  const [statusMessage, setStatusMessage] = useState<string>('');
 
   const {
     register,
@@ -595,6 +619,34 @@ const ComplianceGovernance: React.FC = () => {
     }
   });
 
+  // Check application status for edit permissions
+  useEffect(() => {
+    const checkEditPermission = async () => {
+      try {
+        const status = await api.getApplicationStatus();
+        setApplicationStatus(status.status);
+        
+        const editable = ['draft', 'submitted', 'pending'].includes(status.status);
+        setCanEdit(editable);
+        
+        if (status.status === 'under_review') {
+          setStatusMessage('⏳ Your application is under review. You cannot make changes at this time.');
+        } else if (status.status === 'approved') {
+          setStatusMessage('✅ Your application has been approved. No further changes are allowed.');
+        } else if (status.status === 'rejected') {
+          setStatusMessage('❌ Your application was rejected. Please contact support.');
+        } else if (status.status === 'pending') {
+          setStatusMessage('📝 Additional information requested. Please update the required fields.');
+        } else if (status.status === 'submitted') {
+          setStatusMessage('✓ Your application has been submitted. You can still make changes until review begins.');
+        }
+      } catch (error) {
+        console.error('Error checking application status:', error);
+      }
+    };
+    checkEditPermission();
+  }, []);
+
   const capacities = watch('capacities');
   const licenseStatus = watch('license_application_status');
   const trusteeNominee = watch('trustee_nominee');
@@ -612,7 +664,6 @@ const ComplianceGovernance: React.FC = () => {
           setCurrentRelationships(data.current_relationships || []);
           setPreviousRelationships(data.previous_relationships || []);
           
-          // Set all form values
           Object.keys(data).forEach(key => {
             if (data[key] !== undefined && data[key] !== null) {
               setValue(key as any, data[key]);
@@ -630,6 +681,11 @@ const ComplianceGovernance: React.FC = () => {
 
   // Save data to API
   const saveToBackend = async (data: any) => {
+    if (!canEdit) {
+      alert('You cannot save because your application is ' + applicationStatus);
+      throw new Error('Cannot save - application locked');
+    }
+    
     try {
       await api.saveComplianceGovernance(data);
     } catch (error) {
@@ -639,6 +695,8 @@ const ComplianceGovernance: React.FC = () => {
   };
 
   const handleAddCurrent = async (item: CurrentInstitution) => {
+    if (!canEdit) return;
+    
     const existingIndex = currentRelationships.findIndex(i => i.id === item.id);
     let newItems;
     if (existingIndex >= 0) {
@@ -654,6 +712,8 @@ const ComplianceGovernance: React.FC = () => {
   };
 
   const handleDeleteCurrent = async (id: string) => {
+    if (!canEdit) return;
+    
     if (confirm('Are you sure you want to delete this institution?')) {
       const newItems = currentRelationships.filter(i => i.id !== id);
       setCurrentRelationships(newItems);
@@ -664,6 +724,8 @@ const ComplianceGovernance: React.FC = () => {
   };
 
   const handleAddPrevious = async (item: PreviousInstitution) => {
+    if (!canEdit) return;
+    
     const existingIndex = previousRelationships.findIndex(i => i.id === item.id);
     let newItems;
     if (existingIndex >= 0) {
@@ -679,6 +741,8 @@ const ComplianceGovernance: React.FC = () => {
   };
 
   const handleDeletePrevious = async (id: string) => {
+    if (!canEdit) return;
+    
     if (confirm('Are you sure you want to delete this institution?')) {
       const newItems = previousRelationships.filter(i => i.id !== id);
       setPreviousRelationships(newItems);
@@ -731,13 +795,18 @@ const ComplianceGovernance: React.FC = () => {
     }
   };
 
-  const onSubmit = (data: ComplianceGovernanceForm) => {
+  const onSubmit = async (data: ComplianceGovernanceForm) => {
+    if (!canEdit) {
+      alert('You cannot save because your application is ' + applicationStatus);
+      return;
+    }
+    
     const allData = {
       ...data,
       current_relationships: currentRelationships,
       previous_relationships: previousRelationships,
     };
-    saveToBackend(allData);
+    await saveToBackend(allData);
     alert('Compliance and governance information saved successfully!');
     navigate('/police-report');
   };
@@ -751,6 +820,7 @@ const ComplianceGovernance: React.FC = () => {
     return (
       <div className="max-w-5xl mx-auto p-4">
         <div className="bg-white rounded-lg shadow-md p-6 text-center">
+          <div className="w-8 h-8 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
           <p className="text-gray-600">Loading...</p>
         </div>
       </div>
@@ -765,6 +835,19 @@ const ComplianceGovernance: React.FC = () => {
           <p className="text-gray-600 mt-1">All fields marked with <span className="text-red-600">*</span> are required</p>
         </div>
 
+        {/* Status Banner */}
+        {statusMessage && (
+          <div className={`mb-4 p-3 rounded-lg ${
+            applicationStatus === 'under_review' ? 'bg-yellow-50 border border-yellow-200 text-yellow-800' :
+            applicationStatus === 'approved' ? 'bg-green-50 border border-green-200 text-green-800' :
+            applicationStatus === 'rejected' ? 'bg-red-50 border border-red-200 text-red-800' :
+            applicationStatus === 'pending' ? 'bg-orange-50 border border-orange-200 text-orange-800' :
+            'bg-blue-50 border border-blue-200 text-blue-800'
+          }`}>
+            <p className="text-sm">{statusMessage}</p>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit(onSubmit, onError)} className="space-y-8">
           {/* Introduction Section */}
           <div className="border rounded-lg p-5 bg-purple-50">
@@ -775,7 +858,8 @@ const ComplianceGovernance: React.FC = () => {
               </label>
               <select
                 {...register('relationship_intended')}
-                className={`w-full px-4 py-2 text-sm border rounded-lg bg-white focus:outline-none focus:border-purple-600 ${
+                disabled={!canEdit}
+                className={`w-full px-4 py-2 text-sm border rounded-lg ${!canEdit ? 'bg-gray-100 cursor-not-allowed' : 'bg-white'} focus:outline-none focus:border-purple-600 ${
                   errors.relationship_intended ? 'border-red-600' : 'border-gray-300'
                 }`}
               >
@@ -793,11 +877,12 @@ const ComplianceGovernance: React.FC = () => {
             <h2 className="text-lg font-semibold text-purple-900 mb-4">Capacity <span className="text-red-600">*</span></h2>
             <div className="grid grid-cols-2 gap-3">
               {capacityOptions.map(option => (
-                <label key={option} className="flex items-center gap-2">
+                <label key={option} className={`flex items-center gap-2 ${!canEdit ? 'opacity-50' : ''}`}>
                   <input
                     type="checkbox"
                     checked={capacities?.includes(option) || false}
                     onChange={() => handleCapacityToggle(option)}
+                    disabled={!canEdit}
                     className="w-4 h-4"
                   />
                   <span className="text-sm">{option}</span>
@@ -811,17 +896,19 @@ const ComplianceGovernance: React.FC = () => {
           <div className="border rounded-lg p-5">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-lg font-semibold text-purple-900">Current Relationship with Other Institution(s)</h2>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingCurrent(null);
-                  setIsCurrentModalOpen(true);
-                }}
-                className="bg-purple-800 text-white px-3 py-1.5 text-sm rounded-lg hover:bg-purple-900 flex items-center gap-1"
-              >
-                <Plus className="w-4 h-4" />
-                Add Institution
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingCurrent(null);
+                    setIsCurrentModalOpen(true);
+                  }}
+                  className="bg-purple-800 text-white px-3 py-1.5 text-sm rounded-lg hover:bg-purple-900 flex items-center gap-1"
+                >
+                  <Plus className="w-4 h-4" />
+                  Add Institution
+                </button>
+              )}
             </div>
 
             {currentRelationships.length === 0 ? (
@@ -842,25 +929,27 @@ const ComplianceGovernance: React.FC = () => {
                           Capacity: {item.capacity.join(', ')}
                         </div>
                       </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingCurrent(item);
-                            setIsCurrentModalOpen(true);
-                          }}
-                          className="text-purple-600 hover:text-purple-800"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteCurrent(item.id)}
-                          className="text-red-600 hover:text-red-800"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                      {canEdit && (
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCurrent(item);
+                              setIsCurrentModalOpen(true);
+                            }}
+                            className="text-purple-600 hover:text-purple-800"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCurrent(item.id)}
+                            className="text-red-600 hover:text-red-800"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -877,6 +966,7 @@ const ComplianceGovernance: React.FC = () => {
               error={errors.relationship_type}
               placeholder="If any of the above institutions are related to the entity, specify the type of relationship (e.g., subsidiary, affiliate, parent company, etc.)"
               rows={3}
+              disabled={!canEdit}
             />
           </div>
 
@@ -884,17 +974,19 @@ const ComplianceGovernance: React.FC = () => {
           <div className="border rounded-lg p-5">
             <div className="flex justify-between items-center mb-4">
               <h2 className="text-lg font-semibold text-purple-900">Previous Relationship with Other Institution(s)</h2>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingPrevious(null);
-                  setIsPreviousModalOpen(true);
-                }}
-                className="bg-purple-800 text-white px-3 py-1.5 text-sm rounded-lg hover:bg-purple-900 flex items-center gap-1"
-              >
-                <Plus className="w-4 h-4" />
-                Add Previous Institution
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingPrevious(null);
+                    setIsPreviousModalOpen(true);
+                  }}
+                  className="bg-purple-800 text-white px-3 py-1.5 text-sm rounded-lg hover:bg-purple-900 flex items-center gap-1"
+                >
+                  <Plus className="w-4 h-4" />
+                  Add Previous Institution
+                </button>
+              )}
             </div>
 
             {previousRelationships.length === 0 ? (
@@ -918,25 +1010,27 @@ const ComplianceGovernance: React.FC = () => {
                           Reason: {item.reason_for_leaving}
                         </div>
                       </div>
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingPrevious(item);
-                            setIsPreviousModalOpen(true);
-                          }}
-                          className="text-purple-600 hover:text-purple-800"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeletePrevious(item.id)}
-                          className="text-red-600 hover:text-red-800"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+                      {canEdit && (
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingPrevious(item);
+                              setIsPreviousModalOpen(true);
+                            }}
+                            className="text-purple-600 hover:text-purple-800"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePrevious(item.id)}
+                            className="text-red-600 hover:text-red-800"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -959,11 +1053,12 @@ const ComplianceGovernance: React.FC = () => {
               <div className="mt-4">
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
                   {licenseOptions.map(option => (
-                    <label key={option} className="flex items-center gap-2">
+                    <label key={option} className={`flex items-center gap-2 ${!canEdit ? 'opacity-50' : ''}`}>
                       <input
                         type="radio"
                         value={option}
                         {...register('license_application_status')}
+                        disabled={!canEdit}
                         className="w-4 h-4"
                       />
                       <span className="text-sm">{option}</span>
@@ -979,6 +1074,7 @@ const ComplianceGovernance: React.FC = () => {
                     error={errors.license_application_reason}
                     placeholder="Please provide reasons for the status above..."
                     rows={3}
+                    disabled={!canEdit}
                   />
                 )}
               </div>
@@ -1005,20 +1101,22 @@ const ComplianceGovernance: React.FC = () => {
                       <label className="flex items-center gap-3 mb-2">
                         <span className="text-sm font-medium">{item.label}</span>
                         <div className="flex gap-3">
-                          <label className="flex items-center gap-1">
+                          <label className={`flex items-center gap-1 ${!canEdit ? 'opacity-50' : ''}`}>
                             <input
                               type="radio"
                               checked={value === true}
                               onChange={() => handleConductChange(item.id, true)}
+                              disabled={!canEdit}
                               className="w-4 h-4"
                             />
                             <span className="text-sm">Yes</span>
                           </label>
-                          <label className="flex items-center gap-1">
+                          <label className={`flex items-center gap-1 ${!canEdit ? 'opacity-50' : ''}`}>
                             <input
                               type="radio"
                               checked={value === false}
                               onChange={() => handleConductChange(item.id, false)}
+                              disabled={!canEdit}
                               className="w-4 h-4"
                             />
                             <span className="text-sm">No</span>
@@ -1032,6 +1130,7 @@ const ComplianceGovernance: React.FC = () => {
                           register={register}
                           placeholder="Please provide details..."
                           rows={2}
+                          disabled={!canEdit}
                         />
                       )}
                     </div>
@@ -1061,20 +1160,22 @@ const ComplianceGovernance: React.FC = () => {
                       <label className="flex items-center gap-3 mb-2">
                         <span className="text-sm font-medium">{item.label}</span>
                         <div className="flex gap-3">
-                          <label className="flex items-center gap-1">
+                          <label className={`flex items-center gap-1 ${!canEdit ? 'opacity-50' : ''}`}>
                             <input
                               type="radio"
                               checked={value === true}
                               onChange={() => handleFinancialChange(item.id, true)}
+                              disabled={!canEdit}
                               className="w-4 h-4"
                             />
                             <span className="text-sm">Yes</span>
                           </label>
-                          <label className="flex items-center gap-1">
+                          <label className={`flex items-center gap-1 ${!canEdit ? 'opacity-50' : ''}`}>
                             <input
                               type="radio"
                               checked={value === false}
                               onChange={() => handleFinancialChange(item.id, false)}
+                              disabled={!canEdit}
                               className="w-4 h-4"
                             />
                             <span className="text-sm">No</span>
@@ -1088,6 +1189,7 @@ const ComplianceGovernance: React.FC = () => {
                           register={register}
                           placeholder="Please provide details..."
                           rows={2}
+                          disabled={!canEdit}
                         />
                       )}
                     </div>
@@ -1117,20 +1219,22 @@ const ComplianceGovernance: React.FC = () => {
                       <label className="flex items-center gap-3 mb-2">
                         <span className="text-sm font-medium">{item.label}</span>
                         <div className="flex gap-3">
-                          <label className="flex items-center gap-1">
+                          <label className={`flex items-center gap-1 ${!canEdit ? 'opacity-50' : ''}`}>
                             <input
                               type="radio"
                               checked={value === true}
                               onChange={() => handleInsolvencyChange(item.id, true)}
+                              disabled={!canEdit}
                               className="w-4 h-4"
                             />
                             <span className="text-sm">Yes</span>
                           </label>
-                          <label className="flex items-center gap-1">
+                          <label className={`flex items-center gap-1 ${!canEdit ? 'opacity-50' : ''}`}>
                             <input
                               type="radio"
                               checked={value === false}
                               onChange={() => handleInsolvencyChange(item.id, false)}
+                              disabled={!canEdit}
                               className="w-4 h-4"
                             />
                             <span className="text-sm">No</span>
@@ -1144,6 +1248,7 @@ const ComplianceGovernance: React.FC = () => {
                           register={register}
                           placeholder="Please provide details..."
                           rows={2}
+                          disabled={!canEdit}
                         />
                       )}
                     </div>
@@ -1173,20 +1278,22 @@ const ComplianceGovernance: React.FC = () => {
                       <label className="flex items-center gap-3 mb-2">
                         <span className="text-sm font-medium">{item.label}</span>
                         <div className="flex gap-3">
-                          <label className="flex items-center gap-1">
+                          <label className={`flex items-center gap-1 ${!canEdit ? 'opacity-50' : ''}`}>
                             <input
                               type="radio"
                               checked={value === true}
                               onChange={() => handleMisconductChange(item.id, true)}
+                              disabled={!canEdit}
                               className="w-4 h-4"
                             />
                             <span className="text-sm">Yes</span>
                           </label>
-                          <label className="flex items-center gap-1">
+                          <label className={`flex items-center gap-1 ${!canEdit ? 'opacity-50' : ''}`}>
                             <input
                               type="radio"
                               checked={value === false}
                               onChange={() => handleMisconductChange(item.id, false)}
+                              disabled={!canEdit}
                               className="w-4 h-4"
                             />
                             <span className="text-sm">No</span>
@@ -1200,6 +1307,7 @@ const ComplianceGovernance: React.FC = () => {
                           register={register}
                           placeholder="Please provide details..."
                           rows={2}
+                          disabled={!canEdit}
                         />
                       )}
                     </div>
@@ -1215,15 +1323,15 @@ const ComplianceGovernance: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div>
                 <h3 className="text-md font-medium text-gray-700 mb-3">6.5 Shares in Institution</h3>
-                <Input label="Number of Shares" name="shares_number" register={register} placeholder="e.g., 10,000" />
-                <Input label="Value (GHS)" name="shares_value" register={register} placeholder="e.g., 600,000" />
-                <Input label="Class of Shares" name="shares_class" register={register} placeholder="e.g., Ordinary, Preference" />
+                <Input label="Number of Shares" name="shares_number" register={register} placeholder="e.g., 10,000" disabled={!canEdit} />
+                <Input label="Value (GHS)" name="shares_value" register={register} placeholder="e.g., 600,000" disabled={!canEdit} />
+                <Input label="Class of Shares" name="shares_class" register={register} placeholder="e.g., Ordinary, Preference" disabled={!canEdit} />
               </div>
               <div>
                 <h3 className="text-md font-medium text-gray-700 mb-3">6.6 Beneficial Ownership</h3>
-                <Input label="Number of Shares" name="beneficial_number" register={register} placeholder="e.g., 10,000" />
-                <Input label="Value (GHS)" name="beneficial_value" register={register} placeholder="e.g., 600,000" />
-                <Input label="Class of Shares" name="beneficial_class" register={register} placeholder="e.g., Ordinary, Preference" />
+                <Input label="Number of Shares" name="beneficial_number" register={register} placeholder="e.g., 10,000" disabled={!canEdit} />
+                <Input label="Value (GHS)" name="beneficial_value" register={register} placeholder="e.g., 600,000" disabled={!canEdit} />
+                <Input label="Class of Shares" name="beneficial_class" register={register} placeholder="e.g., Ordinary, Preference" disabled={!canEdit} />
               </div>
             </div>
           </div>
@@ -1236,17 +1344,17 @@ const ComplianceGovernance: React.FC = () => {
               <div className="border-b pb-4">
                 <label className="form-label text-sm">Do you hold shares as trustee or nominee in the institution? <span className="text-red-600">*</span></label>
                 <div className="flex gap-4 mt-1">
-                  <label className="flex items-center gap-2">
-                    <input type="radio" value="yes" {...register('trustee_nominee')} />
+                  <label className={`flex items-center gap-2 ${!canEdit ? 'opacity-50' : ''}`}>
+                    <input type="radio" value="yes" {...register('trustee_nominee')} disabled={!canEdit} />
                     <span>Yes</span>
                   </label>
-                  <label className="flex items-center gap-2">
-                    <input type="radio" value="no" {...register('trustee_nominee')} />
+                  <label className={`flex items-center gap-2 ${!canEdit ? 'opacity-50' : ''}`}>
+                    <input type="radio" value="no" {...register('trustee_nominee')} disabled={!canEdit} />
                     <span>No</span>
                   </label>
                 </div>
                 {trusteeNominee === 'yes' && (
-                  <Textarea name="trustee_nominee_details" register={register} placeholder="Please provide details..." rows={2} />
+                  <Textarea name="trustee_nominee_details" register={register} placeholder="Please provide details..." rows={2} disabled={!canEdit} />
                 )}
               </div>
 
@@ -1254,17 +1362,17 @@ const ComplianceGovernance: React.FC = () => {
               <div className="border-b pb-4">
                 <label className="form-label text-sm">Are shares legally or equitably charged to any party? <span className="text-red-600">*</span></label>
                 <div className="flex gap-4 mt-1">
-                  <label className="flex items-center gap-2">
-                    <input type="radio" value="yes" {...register('shares_charged')} />
+                  <label className={`flex items-center gap-2 ${!canEdit ? 'opacity-50' : ''}`}>
+                    <input type="radio" value="yes" {...register('shares_charged')} disabled={!canEdit} />
                     <span>Yes</span>
                   </label>
-                  <label className="flex items-center gap-2">
-                    <input type="radio" value="no" {...register('shares_charged')} />
+                  <label className={`flex items-center gap-2 ${!canEdit ? 'opacity-50' : ''}`}>
+                    <input type="radio" value="no" {...register('shares_charged')} disabled={!canEdit} />
                     <span>No</span>
                   </label>
                 </div>
                 {sharesCharged === 'yes' && (
-                  <Textarea name="shares_charged_details" register={register} placeholder="Please provide details..." rows={2} />
+                  <Textarea name="shares_charged_details" register={register} placeholder="Please provide details..." rows={2} disabled={!canEdit} />
                 )}
               </div>
 
@@ -1272,17 +1380,17 @@ const ComplianceGovernance: React.FC = () => {
               <div className="border-b pb-4">
                 <label className="form-label text-sm">Does your shares entitle you to exercise control in the institution? <span className="text-red-600">*</span></label>
                 <div className="flex gap-4 mt-1">
-                  <label className="flex items-center gap-2">
-                    <input type="radio" value="yes" {...register('control')} />
+                  <label className={`flex items-center gap-2 ${!canEdit ? 'opacity-50' : ''}`}>
+                    <input type="radio" value="yes" {...register('control')} disabled={!canEdit} />
                     <span>Yes</span>
                   </label>
-                  <label className="flex items-center gap-2">
-                    <input type="radio" value="no" {...register('control')} />
+                  <label className={`flex items-center gap-2 ${!canEdit ? 'opacity-50' : ''}`}>
+                    <input type="radio" value="no" {...register('control')} disabled={!canEdit} />
                     <span>No</span>
                   </label>
                 </div>
                 {control === 'yes' && (
-                  <Textarea name="control_details" register={register} placeholder="Please provide details..." rows={2} />
+                  <Textarea name="control_details" register={register} placeholder="Please provide details..." rows={2} disabled={!canEdit} />
                 )}
               </div>
 
@@ -1290,17 +1398,17 @@ const ComplianceGovernance: React.FC = () => {
               <div>
                 <label className="form-label text-sm">7.0 Do you anticipate any litigation related to yourself, profession, or any other party in Ghana or abroad? <span className="text-red-600">*</span></label>
                 <div className="flex gap-4 mt-1">
-                  <label className="flex items-center gap-2">
-                    <input type="radio" value="yes" {...register('litigation')} />
+                  <label className={`flex items-center gap-2 ${!canEdit ? 'opacity-50' : ''}`}>
+                    <input type="radio" value="yes" {...register('litigation')} disabled={!canEdit} />
                     <span>Yes</span>
                   </label>
-                  <label className="flex items-center gap-2">
-                    <input type="radio" value="no" {...register('litigation')} />
+                  <label className={`flex items-center gap-2 ${!canEdit ? 'opacity-50' : ''}`}>
+                    <input type="radio" value="no" {...register('litigation')} disabled={!canEdit} />
                     <span>No</span>
                   </label>
                 </div>
                 {litigation === 'yes' && (
-                  <Textarea name="litigation_details" register={register} placeholder="Please provide details of anticipated litigation..." rows={3} />
+                  <Textarea name="litigation_details" register={register} placeholder="Please provide details of anticipated litigation..." rows={3} disabled={!canEdit} />
                 )}
               </div>
             </div>
@@ -1317,7 +1425,7 @@ const ComplianceGovernance: React.FC = () => {
             </button>
             <button 
               type="submit" 
-              disabled={isSubmitting} 
+              disabled={isSubmitting || !canEdit} 
               className="bg-purple-700 text-white px-6 py-2 rounded-lg hover:bg-purple-800 disabled:opacity-50"
             >
               {isSubmitting ? 'Saving...' : 'Save & Continue →'}
@@ -1335,6 +1443,7 @@ const ComplianceGovernance: React.FC = () => {
         }}
         onSave={handleAddCurrent}
         editingItem={editingCurrent}
+        canEdit={canEdit}
       />
 
       <PreviousInstitutionModal
@@ -1345,6 +1454,7 @@ const ComplianceGovernance: React.FC = () => {
         }}
         onSave={handleAddPrevious}
         editingItem={editingPrevious}
+        canEdit={canEdit}
       />
     </div>
   );

@@ -7,7 +7,6 @@ import fs from 'fs';
 import { sendStatusUpdateEmail, verifyEmailConnection } from '../services/emailService';
 import { createNotification } from './notificationController';
 
-
 // ==================== CACHE IMPLEMENTATION ====================
 
 // Simple in-memory cache for admin stats
@@ -56,74 +55,77 @@ const getActiveUsersCount = async (): Promise<number> => {
   // Check if last_login column exists
   let hasLastLogin = false;
   try {
-    const [columns] = await pool.execute('SHOW COLUMNS FROM users LIKE "last_login"');
-    hasLastLogin = (columns as any[]).length > 0;
+    const columns = await pool.query(`
+      SELECT column_name 
+      FROM information_schema.columns 
+      WHERE table_name = 'users' AND column_name = 'last_login'
+    `);
+    hasLastLogin = columns.rows.length > 0;
   } catch (e) {
     // Column doesn't exist
   }
   
   if (hasLastLogin) {
-    const [activeRows] = await pool.execute(
+    const activeRows = await pool.query(
       `SELECT COUNT(*) as count FROM users 
-       WHERE last_login >= ? AND (role = 'user' OR role IS NULL)`,
+       WHERE last_login >= $1 AND (role = 'user' OR role IS NULL)`,
       [thirtyDaysAgo]
     );
-    return (activeRows as any[])[0].count;
+    return parseInt(activeRows.rows[0].count);
   }
   
   // Fallback: users with recent application activity
-  const [activeRows] = await pool.execute(`
+  const activeRows = await pool.query(`
     SELECT COUNT(DISTINCT a.user_id) as count 
     FROM application_status a
-    WHERE a.updated_at >= ? 
-    OR a.submitted_at >= ?
-  `, [thirtyDaysAgo, thirtyDaysAgo]);
+    WHERE a.updated_at >= $1 
+    OR a.submitted_at >= $1
+  `, [thirtyDaysAgo]);
   
-  return (activeRows as any[])[0].count || 0;
+  return parseInt(activeRows.rows[0].count) || 0;
 };
 
 // Helper: Get average processing time
 const getAverageProcessingTime = async (): Promise<number> => {
-  const [result] = await pool.execute(`
-    SELECT AVG(DATEDIFF(approved_at, submitted_at)) as avg_days
+  const result = await pool.query(`
+    SELECT AVG(EXTRACT(DAY FROM (approved_at - submitted_at))) as avg_days
     FROM application_status 
     WHERE status = 'approved' 
     AND submitted_at IS NOT NULL 
     AND approved_at IS NOT NULL
-    AND DATEDIFF(approved_at, submitted_at) >= 0
+    AND EXTRACT(DAY FROM (approved_at - submitted_at)) >= 0
   `);
   
-  const avgDays = (result as any[])[0]?.avg_days;
+  const avgDays = result.rows[0]?.avg_days;
   return avgDays ? Math.round(avgDays) : 0;
 };
 
 // Helper: Get completion rate using database view (optimized)
-// Helper: Get completion rate using database view (optimized)
 const getCompletionRateFromView = async (): Promise<number> => {
   try {
     // Check if view exists
-    const [viewExists] = await pool.execute(`
+    const viewExists = await pool.query(`
       SELECT COUNT(*) as count 
       FROM information_schema.views 
-      WHERE table_schema = DATABASE() 
+      WHERE table_schema = 'public' 
       AND table_name = 'user_completion_status'
     `);
     
-    if ((viewExists as any[])[0].count === 0) {
+    if (parseInt(viewExists.rows[0].count) === 0) {
       console.log('⚠️ View user_completion_status does not exist, using fallback method');
       return await getCompletionRate(); // Fallback to original method
     }
     
     // Use the view for fast calculation
-    const [result] = await pool.execute(`
+    const result = await pool.query(`
       SELECT AVG(
         (has_personal + has_contact + has_education + has_employment + 
-         has_economic + has_insurance + has_compliance + has_police + has_declaration) / 9 * 100
+         has_economic + has_insurance + has_compliance + has_police + has_declaration)::float / 9 * 100
       ) as avg_completion
       FROM user_completion_status
     `);
     
-    const avg = (result as any[])[0]?.avg_completion;
+    const avg = result.rows[0]?.avg_completion;
     return avg ? Math.round(avg) : 0;
     
   } catch (error) {
@@ -136,11 +138,12 @@ const getCompletionRateFromView = async (): Promise<number> => {
 // Helper: Get completion rate across all users (fallback method)
 const getCompletionRate = async (): Promise<number> => {
   // Get all users
-  const [users] = await pool.execute(
-    'SELECT id FROM users WHERE role = "user" OR role IS NULL'
+  const users = await pool.query(
+    'SELECT id FROM users WHERE role = $1 OR role IS NULL',
+    ['user']
   );
   
-  const userIds = (users as any[]).map(u => u.id);
+  const userIds = users.rows.map(u => u.id);
   if (userIds.length === 0) return 0;
   
   let totalCompletion = 0;
@@ -151,7 +154,7 @@ const getCompletionRate = async (): Promise<number> => {
   for (let i = 0; i < userIds.length; i += batchSize) {
     const batch = userIds.slice(i, i + batchSize);
     
-    const [results] = await pool.execute(`
+    const results = await pool.query(`
       SELECT 
         u.id,
         (SELECT COUNT(*) FROM personal_details pd WHERE pd.user_id = u.id) as personal,
@@ -164,20 +167,20 @@ const getCompletionRate = async (): Promise<number> => {
         (SELECT COUNT(*) FROM police_report pr WHERE pr.user_id = u.id) as police,
         (SELECT COUNT(*) FROM declaration d WHERE d.user_id = u.id) as declaration
       FROM users u
-      WHERE u.id IN (${batch.map(() => '?').join(',')})
-    `, batch);
+      WHERE u.id = ANY($1::int[])
+    `, [batch]);
     
-    for (const row of (results as any[])) {
+    for (const row of results.rows) {
       let completed = 0;
-      if (row.personal > 0) completed++;
-      if (row.contact > 0) completed++;
-      if (row.education > 0) completed++;
-      if (row.employment > 0) completed++;
-      if (row.economic > 0) completed++;
-      if (row.insurance > 0) completed++;
-      if (row.compliance > 0) completed++;
-      if (row.police > 0) completed++;
-      if (row.declaration > 0) completed++;
+      if (parseInt(row.personal) > 0) completed++;
+      if (parseInt(row.contact) > 0) completed++;
+      if (parseInt(row.education) > 0) completed++;
+      if (parseInt(row.employment) > 0) completed++;
+      if (parseInt(row.economic) > 0) completed++;
+      if (parseInt(row.insurance) > 0) completed++;
+      if (parseInt(row.compliance) > 0) completed++;
+      if (parseInt(row.police) > 0) completed++;
+      if (parseInt(row.declaration) > 0) completed++;
       
       totalCompletion += (completed / 9) * 100;
       validUsers++;
@@ -187,7 +190,6 @@ const getCompletionRate = async (): Promise<number> => {
   return validUsers > 0 ? Math.round(totalCompletion / validUsers) : 0;
 };
 
-// Configure multer for file uploads
 // Configure multer for file uploads
 const uploadDir = path.join(__dirname, '../../uploads');
 
@@ -234,7 +236,6 @@ const storage = multer.diskStorage({
   },
   filename: (req, file, cb) => {
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-    // Preserve original file extension
     const ext = path.extname(file.originalname);
     cb(null, file.fieldname + '-' + uniqueSuffix + ext);
   }
@@ -273,17 +274,12 @@ const getFilePath = (files: any, field: string) => {
   return null;
 };
 
-
-
 // Convert to date format
-// Convert to date format - handles string, Date object, and null values
 const convertToDate = (dateStr: any): string | null => {
-  // Handle null, undefined, or empty
   if (!dateStr) return null;
   
   let dateString: string;
   
-  // If it's a Date object, format as YYYY-MM-DD
   if (dateStr instanceof Date) {
     const year = dateStr.getFullYear();
     const month = String(dateStr.getMonth() + 1).padStart(2, '0');
@@ -291,25 +287,19 @@ const convertToDate = (dateStr: any): string | null => {
     return `${year}-${month}-${day}`;
   }
   
-  // Convert to string
   dateString = String(dateStr);
   
-  // If it's empty after conversion
   if (!dateString || dateString === '') return null;
   
-  // If it's a full ISO string with timestamp
   if (dateString.includes('T')) {
-    // Extract just YYYY-MM-DD
     const match = dateString.match(/^(\d{4}-\d{2}-\d{2})/);
     return match ? match[1] : null;
   }
   
-  // If it's already YYYY-MM-DD format
   if (/^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
     return dateString;
   }
   
-  // If it's YYYY-MM format, convert to YYYY-MM-01
   if (/^\d{4}-\d{2}$/.test(dateString)) {
     return `${dateString}-01`;
   }
@@ -317,43 +307,33 @@ const convertToDate = (dateStr: any): string | null => {
   return null;
 };
 
-
-// Format for month input - handles string, Date object, and null values
+// Format for month input
 const formatForMonthInput = (dateStr: any): string => {
-  // Handle null, undefined, or empty
   if (!dateStr) return '';
   
-  // If it's a Date object, convert to YYYY-MM
   if (dateStr instanceof Date) {
     const year = dateStr.getFullYear();
     const month = String(dateStr.getMonth() + 1).padStart(2, '0');
     return `${year}-${month}`;
   }
   
-  // Convert to string if it's not already
   const dateString = String(dateStr);
   
-  // If it's empty after conversion
   if (!dateString || dateString === '') return '';
   
-  // If it's a full ISO string like "2026-01-01T00:00:00.000Z"
   if (dateString.includes('T')) {
-    // Extract just YYYY-MM
     const match = dateString.match(/^(\d{4}-\d{2})/);
     return match ? match[1] : dateString;
   }
   
-  // If it's YYYY-MM-DD format
   if (/^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
     return dateString.substring(0, 7);
   }
   
-  // If it's already YYYY-MM format
   if (/^\d{4}-\d{2}$/.test(dateString)) {
     return dateString;
   }
   
-  // Return as is if no format matches
   return dateString;
 };
 
@@ -368,11 +348,9 @@ export const savePersonalDetails = async (req: AuthRequest, res: Response) => {
     console.log('=== SAVE PERSONAL DETAILS ===');
     console.log('User ID:', userId);
     
-    // Get files from multer
     const files = (req as any).files;
     console.log('Files received:', files ? Object.keys(files) : 'none');
     
-    // Parse data - handle both FormData and JSON
     let data = req.body;
     if (req.body.data) {
       try {
@@ -383,7 +361,6 @@ export const savePersonalDetails = async (req: AuthRequest, res: Response) => {
       }
     }
     
-    // Get file paths
     let passportPicturePath = null;
     let travelAnnexurePath = null;
     
@@ -399,12 +376,12 @@ export const savePersonalDetails = async (req: AuthRequest, res: Response) => {
     }
     
     // Check if record exists
-    const [existing] = await pool.execute(
-      'SELECT id, passport_picture_path, travel_annexure_path FROM personal_details WHERE user_id = ?',
+    const existing = await pool.query(
+      'SELECT id, passport_picture_path, travel_annexure_path FROM personal_details WHERE user_id = $1',
       [userId]
     );
     
-    const exists = (existing as any[]).length > 0;
+    const exists = existing.rows.length > 0;
     console.log('Record exists:', exists);
     
     // Prepare values
@@ -428,8 +405,8 @@ export const savePersonalDetails = async (req: AuthRequest, res: Response) => {
       data.travel_history || null,
       data.occupation || null,
       data.organizations || null,
-      passportPicturePath !== null ? passportPicturePath : (exists ? (existing as any[])[0].passport_picture_path : null),
-      travelAnnexurePath !== null ? travelAnnexurePath : (exists ? (existing as any[])[0].travel_annexure_path : null),
+      passportPicturePath !== null ? passportPicturePath : (exists ? existing.rows[0].passport_picture_path : null),
+      travelAnnexurePath !== null ? travelAnnexurePath : (exists ? existing.rows[0].travel_annexure_path : null),
       data.father_surname || null,
       data.father_first_name || null,
       data.father_middle_name || null,
@@ -475,48 +452,49 @@ export const savePersonalDetails = async (req: AuthRequest, res: Response) => {
     if (exists) {
       const sql = `
         UPDATE personal_details SET
-          surname = ?, first_name = ?, middle_name = ?, has_previous_name = ?,
-          previous_names = ?, reason_for_name_change = ?, date_of_birth = ?,
-          place_of_birth = ?, hometown = ?, nationality = ?, previous_nationality = ?,
-          id_type = ?, id_number = ?, id_issue_place = ?, id_issue_date = ?, id_expiry_date = ?,
-          travel_history = ?, occupation = ?, organizations = ?,
-          passport_picture_path = ?, travel_annexure_path = ?,
-          father_surname = ?, father_first_name = ?, father_middle_name = ?, father_hometown = ?,
-          father_date_of_birth = ?, father_place_of_birth = ?, father_nationality = ?, father_occupation = ?,
-          father_residential_address = ?, father_business_address = ?, father_is_deceased = ?, father_date_of_death = ?,
-          mother_surname = ?, mother_first_name = ?, mother_middle_name = ?, mother_hometown = ?,
-          mother_date_of_birth = ?, mother_place_of_birth = ?, mother_nationality = ?, mother_occupation = ?,
-          mother_residential_address = ?, mother_business_address = ?, mother_is_deceased = ?, mother_date_of_death = ?,
-          marital_status = ?, marriage_type = ?, marriage_date = ?, marriage_place = ?, marriage_license_number = ?,
-          witness_name = ?, witness_address = ?, spouse_full_name = ?, spouse_date_of_birth = ?, spouse_place_of_birth = ?,
-          spouse_residential_address = ?, spouse_business_address = ?, spouse_occupation = ?, is_former_spouse = ?,
-          children_with_current = ?, children_with_former = ?
-        WHERE user_id = ?
+          surname = $1, first_name = $2, middle_name = $3, has_previous_name = $4,
+          previous_names = $5, reason_for_name_change = $6, date_of_birth = $7,
+          place_of_birth = $8, hometown = $9, nationality = $10, previous_nationality = $11,
+          id_type = $12, id_number = $13, id_issue_place = $14, id_issue_date = $15, id_expiry_date = $16,
+          travel_history = $17, occupation = $18, organizations = $19,
+          passport_picture_path = $20, travel_annexure_path = $21,
+          father_surname = $22, father_first_name = $23, father_middle_name = $24, father_hometown = $25,
+          father_date_of_birth = $26, father_place_of_birth = $27, father_nationality = $28, father_occupation = $29,
+          father_residential_address = $30, father_business_address = $31, father_is_deceased = $32, father_date_of_death = $33,
+          mother_surname = $34, mother_first_name = $35, mother_middle_name = $36, mother_hometown = $37,
+          mother_date_of_birth = $38, mother_place_of_birth = $39, mother_nationality = $40, mother_occupation = $41,
+          mother_residential_address = $42, mother_business_address = $43, mother_is_deceased = $44, mother_date_of_death = $45,
+          marital_status = $46, marriage_type = $47, marriage_date = $48, marriage_place = $49, marriage_license_number = $50,
+          witness_name = $51, witness_address = $52, spouse_full_name = $53, spouse_date_of_birth = $54, spouse_place_of_birth = $55,
+          spouse_residential_address = $56, spouse_business_address = $57, spouse_occupation = $58, is_former_spouse = $59,
+          children_with_current = $60, children_with_former = $61
+        WHERE user_id = $62
       `;
-      await pool.execute(sql, [...values, userId]);
+      await pool.query(sql, [...values, userId]);
       console.log('Update successful');
       res.json({ message: 'Personal details updated successfully' });
     } else {
       const sql = `
-        INSERT INTO personal_details SET
-          user_id = ?, surname = ?, first_name = ?, middle_name = ?, has_previous_name = ?,
-          previous_names = ?, reason_for_name_change = ?, date_of_birth = ?,
-          place_of_birth = ?, hometown = ?, nationality = ?, previous_nationality = ?,
-          id_type = ?, id_number = ?, id_issue_place = ?, id_issue_date = ?, id_expiry_date = ?,
-          travel_history = ?, occupation = ?, organizations = ?,
-          passport_picture_path = ?, travel_annexure_path = ?,
-          father_surname = ?, father_first_name = ?, father_middle_name = ?, father_hometown = ?,
-          father_date_of_birth = ?, father_place_of_birth = ?, father_nationality = ?, father_occupation = ?,
-          father_residential_address = ?, father_business_address = ?, father_is_deceased = ?, father_date_of_death = ?,
-          mother_surname = ?, mother_first_name = ?, mother_middle_name = ?, mother_hometown = ?,
-          mother_date_of_birth = ?, mother_place_of_birth = ?, mother_nationality = ?, mother_occupation = ?,
-          mother_residential_address = ?, mother_business_address = ?, mother_is_deceased = ?, mother_date_of_death = ?,
-          marital_status = ?, marriage_type = ?, marriage_date = ?, marriage_place = ?, marriage_license_number = ?,
-          witness_name = ?, witness_address = ?, spouse_full_name = ?, spouse_date_of_birth = ?, spouse_place_of_birth = ?,
-          spouse_residential_address = ?, spouse_business_address = ?, spouse_occupation = ?, is_former_spouse = ?,
-          children_with_current = ?, children_with_former = ?
+        INSERT INTO personal_details (
+          user_id, surname, first_name, middle_name, has_previous_name,
+          previous_names, reason_for_name_change, date_of_birth,
+          place_of_birth, hometown, nationality, previous_nationality,
+          id_type, id_number, id_issue_place, id_issue_date, id_expiry_date,
+          travel_history, occupation, organizations,
+          passport_picture_path, travel_annexure_path,
+          father_surname, father_first_name, father_middle_name, father_hometown,
+          father_date_of_birth, father_place_of_birth, father_nationality, father_occupation,
+          father_residential_address, father_business_address, father_is_deceased, father_date_of_death,
+          mother_surname, mother_first_name, mother_middle_name, mother_hometown,
+          mother_date_of_birth, mother_place_of_birth, mother_nationality, mother_occupation,
+          mother_residential_address, mother_business_address, mother_is_deceased, mother_date_of_death,
+          marital_status, marriage_type, marriage_date, marriage_place, marriage_license_number,
+          witness_name, witness_address, spouse_full_name, spouse_date_of_birth, spouse_place_of_birth,
+          spouse_residential_address, spouse_business_address, spouse_occupation, is_former_spouse,
+          children_with_current, children_with_former
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60, $61, $62)
       `;
-      await pool.execute(sql, [userId, ...values]);
+      await pool.query(sql, [userId, ...values]);
       console.log('Insert successful');
       res.status(201).json({ message: 'Personal details saved successfully' });
     }
@@ -535,12 +513,12 @@ export const getPersonalDetails = async (req: AuthRequest, res: Response) => {
     
     console.log('Getting personal details for user:', userId);
     
-    const [rows] = await pool.execute(
-      'SELECT * FROM personal_details WHERE user_id = ?',
+    const rows = await pool.query(
+      'SELECT * FROM personal_details WHERE user_id = $1',
       [userId]
     );
     
-    const data = (rows as any[])[0];
+    const data = rows.rows[0];
     
     if (data) {
       const dateFields = [
@@ -594,31 +572,34 @@ export const saveContactInfo = async (req: AuthRequest, res: Response) => {
     if (!userId) return res.status(401).json({ message: 'Not authenticated' });
     const data = req.body;
 
-    const [existing] = await pool.execute('SELECT id FROM contact_info WHERE user_id = ?', [userId]);
+    const existing = await pool.query('SELECT id FROM contact_info WHERE user_id = $1', [userId]);
     const values = [
       sanitize(data.current_address), sanitize(data.popular_spot), sanitize(data.phone_number),
       sanitize(data.email), sanitize(data.digital_address), sanitize(data.postal_address),
       sanitize(data.previous_address), sanitize(data.hometown_address),
       sanitize(data.employer_name), sanitize(data.employer_address),
       sanitize(data.employer_digital_address), sanitize(data.employer_phone),
-      sanitize(data.employer_fax_number), sanitize(data.employer_email), userId
+      sanitize(data.employer_fax_number), sanitize(data.employer_email)
     ];
 
-    if ((existing as any[]).length > 0) {
-      await pool.execute(`
-        UPDATE contact_info SET current_address=?, popular_spot=?, phone_number=?, email=?,
-        digital_address=?, postal_address=?, previous_address=?, hometown_address=?,
-        employer_name=?, employer_address=?, employer_digital_address=?, employer_phone=?,
-        employer_fax_number=?, employer_email=? WHERE user_id=?
-      `, values);
+    if (existing.rows.length > 0) {
+      await pool.query(`
+        UPDATE contact_info SET 
+          current_address = $1, popular_spot = $2, phone_number = $3, email = $4,
+          digital_address = $5, postal_address = $6, previous_address = $7, hometown_address = $8,
+          employer_name = $9, employer_address = $10, employer_digital_address = $11, employer_phone = $12,
+          employer_fax_number = $13, employer_email = $14
+        WHERE user_id = $15
+      `, [...values, userId]);
       res.json({ message: 'Contact info updated' });
     } else {
-      await pool.execute(`
-        INSERT INTO contact_info SET user_id=?, current_address=?, popular_spot=?, phone_number=?,
-        email=?, digital_address=?, postal_address=?, previous_address=?, hometown_address=?,
-        employer_name=?, employer_address=?, employer_digital_address=?, employer_phone=?,
-        employer_fax_number=?, employer_email=?
-      `, [userId, ...values.slice(0, -1)]);
+      await pool.query(`
+        INSERT INTO contact_info (
+          user_id, current_address, popular_spot, phone_number, email, digital_address, 
+          postal_address, previous_address, hometown_address, employer_name, employer_address,
+          employer_digital_address, employer_phone, employer_fax_number, employer_email
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+      `, [userId, ...values]);
       res.status(201).json({ message: 'Contact info saved' });
     }
   } catch (error) {
@@ -631,8 +612,8 @@ export const getContactInfo = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ message: 'Not authenticated' });
-    const [rows] = await pool.execute('SELECT * FROM contact_info WHERE user_id = ?', [userId]);
-    res.json({ data: (rows as any[])[0] || null });
+    const rows = await pool.query('SELECT * FROM contact_info WHERE user_id = $1', [userId]);
+    res.json({ data: rows.rows[0] || null });
   } catch (error) {
     console.error('Get contact info error:', error);
     res.status(500).json({ message: 'Server error' });
@@ -641,7 +622,7 @@ export const getContactInfo = async (req: AuthRequest, res: Response) => {
 
 // ==================== EDUCATION ====================
 export const saveEducation = async (req: AuthRequest, res: Response) => {
-  let connection;
+  const client = await pool.connect();
   
   try {
     const userId = req.user?.id;
@@ -655,7 +636,6 @@ export const saveEducation = async (req: AuthRequest, res: Response) => {
     console.log('Save education - Received data:', JSON.stringify(data, null, 2));
     console.log('Files received:', files?.length || 0);
     
-    // Parse education entries
     let secondaryEntries = [];
     let tertiaryEntries = [];
     let informalEntries = [];
@@ -671,7 +651,6 @@ export const saveEducation = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'Invalid JSON data format' });
     }
     
-    // Map uploaded files to entries
     const fileMap = new Map();
     if (files && files.length > 0) {
       console.log(`Processing ${files.length} files`);
@@ -691,7 +670,6 @@ export const saveEducation = async (req: AuthRequest, res: Response) => {
       });
     }
     
-    // Update entries with certificate paths
     const updateEntriesWithCertificates = (entries: any[]) => {
       return entries.map(entry => {
         const fileInfo = fileMap.get(entry.id);
@@ -710,22 +688,18 @@ export const saveEducation = async (req: AuthRequest, res: Response) => {
     const updatedTertiary = updateEntriesWithCertificates(tertiaryEntries);
     const updatedInformal = updateEntriesWithCertificates(informalEntries);
     
-    // Get database connection
-    connection = await pool.getConnection();
-    await connection.beginTransaction();
+    await client.query('BEGIN');
     
-    // Clear existing education data
-    await connection.query('DELETE FROM secondary_education WHERE user_id = ?', [userId]);
-    await connection.query('DELETE FROM tertiary_education WHERE user_id = ?', [userId]);
-    await connection.query('DELETE FROM informal_education WHERE user_id = ?', [userId]);
+    await client.query('DELETE FROM secondary_education WHERE user_id = $1', [userId]);
+    await client.query('DELETE FROM tertiary_education WHERE user_id = $1', [userId]);
+    await client.query('DELETE FROM informal_education WHERE user_id = $1', [userId]);
     
-    // Insert secondary education
     for (const entry of updatedSecondary) {
-      await connection.query(
+      await client.query(
         `INSERT INTO secondary_education (
           user_id, school_name, school_address, from_date, to_date, 
           qualification, student_id, certificate_name, certificate_path
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [
           userId,
           entry.institution_name || '',
@@ -740,13 +714,12 @@ export const saveEducation = async (req: AuthRequest, res: Response) => {
       );
     }
     
-    // Insert tertiary education
     for (const entry of updatedTertiary) {
-      await connection.query(
+      await client.query(
         `INSERT INTO tertiary_education (
           user_id, institution_name, institution_address, from_date, to_date,
           programme, qualification, student_id, study_type, certificate_name, certificate_path
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
           userId,
           entry.institution_name || '',
@@ -763,13 +736,12 @@ export const saveEducation = async (req: AuthRequest, res: Response) => {
       );
     }
     
-    // Insert informal education
     for (const entry of updatedInformal) {
-      await connection.query(
+      await client.query(
         `INSERT INTO informal_education (
           user_id, trainer_name, trainer_address, skills_acquired, date_acquired, 
           certificate_name, certificate_path
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [
           userId,
           entry.institution_name || '',
@@ -782,7 +754,7 @@ export const saveEducation = async (req: AuthRequest, res: Response) => {
       );
     }
     
-    await connection.commit();
+    await client.query('COMMIT');
     
     console.log(`Education saved successfully for user ${userId}`);
     console.log(`- Secondary: ${updatedSecondary.length} entries`);
@@ -800,15 +772,11 @@ export const saveEducation = async (req: AuthRequest, res: Response) => {
       }
     });
   } catch (error) {
-    if (connection) {
-      await connection.rollback();
-    }
+    await client.query('ROLLBACK');
     console.error('Save education error:', error);
     res.status(500).json({ message: 'Server error', error: String(error) });
   } finally {
-    if (connection) {
-      connection.release();
-    }
+    client.release();
   }
 };
 
@@ -821,26 +789,22 @@ export const getEducation = async (req: AuthRequest, res: Response) => {
     
     console.log('Getting education for user:', userId);
     
-    // Get secondary education
-    const [secondaryRows] = await pool.execute(
-      'SELECT * FROM secondary_education WHERE user_id = ? ORDER BY from_date DESC',
+    const secondaryRows = await pool.query(
+      'SELECT * FROM secondary_education WHERE user_id = $1 ORDER BY from_date DESC',
       [userId]
     );
     
-    // Get tertiary education
-    const [tertiaryRows] = await pool.execute(
-      'SELECT * FROM tertiary_education WHERE user_id = ? ORDER BY from_date DESC',
+    const tertiaryRows = await pool.query(
+      'SELECT * FROM tertiary_education WHERE user_id = $1 ORDER BY from_date DESC',
       [userId]
     );
     
-    // Get informal education
-    const [informalRows] = await pool.execute(
-      'SELECT * FROM informal_education WHERE user_id = ? ORDER BY id DESC',
+    const informalRows = await pool.query(
+      'SELECT * FROM informal_education WHERE user_id = $1 ORDER BY id DESC',
       [userId]
     );
     
-    // Map secondary entries
-    const secondaryEntries = (secondaryRows as any[]).map(row => ({
+    const secondaryEntries = secondaryRows.rows.map(row => ({
       id: row.id.toString(),
       level: 'secondary',
       institution_name: row.school_name,
@@ -853,8 +817,7 @@ export const getEducation = async (req: AuthRequest, res: Response) => {
       certificate_path: row.certificate_path || null
     }));
     
-    // Map tertiary entries
-    const tertiaryEntries = (tertiaryRows as any[]).map(row => ({
+    const tertiaryEntries = tertiaryRows.rows.map(row => ({
       id: row.id.toString(),
       level: 'tertiary',
       institution_name: row.institution_name,
@@ -869,8 +832,7 @@ export const getEducation = async (req: AuthRequest, res: Response) => {
       certificate_path: row.certificate_path || null
     }));
     
-    // Map informal entries
-    const informalEntries = (informalRows as any[]).map(row => {
+    const informalEntries = informalRows.rows.map(row => {
       let fromDate = '';
       let toDate = '';
       if (row.date_acquired) {
@@ -891,7 +853,6 @@ export const getEducation = async (req: AuthRequest, res: Response) => {
       };
     });
     
-    // Combine all entries
     const allEntries = [...secondaryEntries, ...tertiaryEntries, ...informalEntries];
     
     console.log('Total entries loaded:', allEntries.length);
@@ -911,8 +872,6 @@ export const getEducation = async (req: AuthRequest, res: Response) => {
 };
 
 // ==================== EMPLOYMENT ====================
-// ==================== EMPLOYMENT ====================
-// ==================== EMPLOYMENT ====================
 export const saveEmployment = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
@@ -923,7 +882,6 @@ export const saveEmployment = async (req: AuthRequest, res: Response) => {
     const data = req.body;
     console.log('Save employment - Received data:', JSON.stringify(data, null, 2));
     
-    // Get employment_data array from request
     let employmentEntries = [];
     
     if (data.employment_data) {
@@ -933,7 +891,7 @@ export const saveEmployment = async (req: AuthRequest, res: Response) => {
     }
     
     // Delete existing employment entries for this user
-    await pool.execute('DELETE FROM employment_history WHERE user_id = ?', [userId]);
+    await pool.query('DELETE FROM employment_history WHERE user_id = $1', [userId]);
     
     // Insert each employment entry
     for (const entry of employmentEntries) {
@@ -962,7 +920,15 @@ export const saveEmployment = async (req: AuthRequest, res: Response) => {
         discharge_date
       } = entry;
       
-      await pool.execute(
+      // Helper function to safely convert to integer or keep as string
+      const safeString = (value: any) => value || null;
+      const safeInt = (value: any) => {
+        if (!value) return null;
+        const num = parseInt(value);
+        return isNaN(num) ? null : num;
+      };
+      
+      await pool.query(
         `INSERT INTO employment_history (
           user_id, employment_type, organization_name, business_name, address,
           from_date, to_date, position, duties_description, reason_for_leaving,
@@ -970,28 +936,28 @@ export const saveEmployment = async (req: AuthRequest, res: Response) => {
           trade_skill, explanation, activities_during_period, branch_unit,
           rank_position, service_number, enlistment_date, enlistment_place,
           discharge_date
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)`,
         [
           userId,
-          type || null,
-          organization_name || null,
-          business_name || null,
-          address || null,
+          safeString(type),
+          safeString(organization_name),
+          safeString(business_name),
+          safeString(address),
           from_date || null,
           to_date || null,
-          position || null,
-          duties_description || null,
-          reason_for_leaving || null,
+          safeString(position),
+          safeString(duties_description),
+          safeString(reason_for_leaving),
           is_current ? 1 : 0,
-          employee_number || null,
-          nature_of_business || null,
-          service_year || null,
-          trade_skill || null,
-          explanation || null,
-          activities_during_period || null,
-          branch_unit || null,
-          rank_position || null,
-          service_number || null,
+          safeString(employee_number),
+          safeString(nature_of_business),
+          safeString(service_year),  // Now accepts string like "2025-2026"
+          safeString(trade_skill),
+          safeString(explanation),
+          safeString(activities_during_period),
+          safeString(branch_unit),
+          safeString(rank_position),
+          safeString(service_number),
           enlistment_date || null,
           enlistment_place || null,
           discharge_date || null
@@ -1020,13 +986,12 @@ export const getEmployment = async (req: AuthRequest, res: Response) => {
     
     console.log('Getting employment for user:', userId);
     
-    const [rows] = await pool.execute(
-      'SELECT * FROM employment_history WHERE user_id = ? ORDER BY from_date DESC, id DESC',
+    const rows = await pool.query(
+      'SELECT * FROM employment_history WHERE user_id = $1 ORDER BY from_date DESC, id DESC',
       [userId]
     );
     
-    // Transform the rows into the format expected by the frontend
-    const employmentData = (rows as any[]).map(row => ({
+    const employmentData = rows.rows.map(row => ({
       id: row.id.toString(),
       type: row.employment_type,
       organization_name: row.organization_name,
@@ -1066,10 +1031,7 @@ export const getEmployment = async (req: AuthRequest, res: Response) => {
 };
 
 // ==================== ECONOMIC STATUS ====================
-// ==================== ECONOMIC STATUS ====================
 export const saveEconomicStatus = async (req: AuthRequest, res: Response) => {
-  let connection;
-  
   try {
     const userId = req.user?.id;
     if (!userId) {
@@ -1079,27 +1041,24 @@ export const saveEconomicStatus = async (req: AuthRequest, res: Response) => {
     const files = (req as any).files;
     let data = req.body;
     
-    console.log('Raw request body:', data);
     console.log('Files received:', files ? Object.keys(files) : 'none');
     
-    // Parse data if it's nested in a 'data' field
+    // Parse data
     if (data.data) {
       try {
         data = JSON.parse(data.data);
-        console.log('Parsed data from data.data field:', data);
       } catch (e) {
         console.error('Error parsing data.data:', e);
       }
     } else if (typeof data === 'string') {
       try {
         data = JSON.parse(data);
-        console.log('Parsed data from string:', data);
       } catch (e) {
         console.error('Error parsing data string:', e);
       }
     }
     
-    // Get file paths and names from uploaded files
+    // Get file paths
     let taxPath = null;
     let taxName = null;
     let propertyPath = null;
@@ -1109,191 +1068,186 @@ export const saveEconomicStatus = async (req: AuthRequest, res: Response) => {
       if (files.tax_clearance && files.tax_clearance[0]) {
         taxPath = `/uploads/tax-clearance/${files.tax_clearance[0].filename}`;
         taxName = files.tax_clearance[0].originalname;
-        console.log('Tax clearance saved to:', taxPath);
       }
       if (files.property_tax && files.property_tax[0]) {
         propertyPath = `/uploads/property-tax/${files.property_tax[0].filename}`;
         propertyName = files.property_tax[0].originalname;
-        console.log('Property tax saved to:', propertyPath);
       }
     }
     
-    // Use existing file names if no new files were uploaded
-    if (!taxName && data.tax_certificate_name) {
-      taxName = data.tax_certificate_name;
-    }
-    if (!propertyName && data.property_tax_name) {
-      propertyName = data.property_tax_name;
-    }
+    if (!taxName && data.tax_certificate_name) taxName = data.tax_certificate_name;
+    if (!propertyName && data.property_tax_name) propertyName = data.property_tax_name;
     
-    // Use existing file paths if no new files were uploaded
-    let finalTaxPath = taxPath;
-    let finalPropertyPath = propertyPath;
+    let finalTaxPath = taxPath || data.tax_clearance_path;
+    let finalPropertyPath = propertyPath || data.property_tax_path;
     
-    if (!finalTaxPath && data.tax_clearance_path) {
-      finalTaxPath = data.tax_clearance_path;
-    }
-    if (!finalPropertyPath && data.property_tax_path) {
-      finalPropertyPath = data.property_tax_path;
-    }
-    
-    // Parse JSON fields safely
+    // Parse JSON fields
     let taxDetails = [];
     let assets = [];
     
     try {
-      if (data.tax_details) {
-        taxDetails = typeof data.tax_details === 'string' ? JSON.parse(data.tax_details) : data.tax_details;
-      }
-    } catch (e) {
-      console.error('Error parsing tax_details:', e);
-      taxDetails = [];
-    }
+      taxDetails = data.tax_details ? (typeof data.tax_details === 'string' ? JSON.parse(data.tax_details) : data.tax_details) : [];
+    } catch (e) { taxDetails = []; }
     
     try {
-      if (data.assets) {
-        assets = typeof data.assets === 'string' ? JSON.parse(data.assets) : data.assets;
-      }
-    } catch (e) {
-      console.error('Error parsing assets:', e);
-      assets = [];
-    }
+      assets = data.assets ? (typeof data.assets === 'string' ? JSON.parse(data.assets) : data.assets) : [];
+    } catch (e) { assets = []; }
     
-    // Get database connection for transaction
-    connection = await pool.getConnection();
-    await connection.beginTransaction();
+    const safeNumber = (val: any): number => {
+      if (val === null || val === undefined || val === '') return 0;
+      const num = parseFloat(val);
+      return isNaN(num) ? 0 : num;
+    };
     
     // Check if record exists
-    const [existing] = await connection.query(
-      'SELECT id FROM economic_status WHERE user_id = ?',
+    const existing = await pool.query(
+      'SELECT id FROM economic_status WHERE user_id = $1',
       [userId]
     );
     
-    const exists = (existing as any[]).length > 0;
-    
-    // Prepare values - ensure ghana_card_tin is not null
     const ghanaCardTin = data.ghana_card_tin || null;
-    if (!ghanaCardTin) {
-      throw new Error('Ghana Card/TIN number is required');
-    }
+    const ownsAssets = data.owns_assets || 'no';
     
-    const values = [
-      ghanaCardTin,                                              // ghana_card_tin
-      JSON.stringify(taxDetails),                                // tax_details
-      data.owns_assets || 'no',                                  // owns_assets
-      JSON.stringify(assets),                                    // assets
-      taxName,                                                   // tax_certificate_name
-      propertyName,                                              // property_tax_name
-      data.cash_on_hand ? parseFloat(data.cash_on_hand) : 0,    // cash_on_hand
-      data.current_account ? parseFloat(data.current_account) : 0, // current_account
-      data.savings_account ? parseFloat(data.savings_account) : 0, // savings_account
-      data.fixed_deposits ? parseFloat(data.fixed_deposits) : 0, // fixed_deposits
-      data.loans_to_others ? parseFloat(data.loans_to_others) : 0, // loans_to_others
-      data.prepayments ? parseFloat(data.prepayments) : 0,      // prepayments
-      data.investment_shares ? parseFloat(data.investment_shares) : 0, // investment_shares
-      data.unit_trusts ? parseFloat(data.unit_trusts) : 0,      // unit_trusts
-      data.treasury_bills ? parseFloat(data.treasury_bills) : 0, // treasury_bills
-      data.other_securities ? parseFloat(data.other_securities) : 0, // other_securities
-      data.buildings ? parseFloat(data.buildings) : 0,          // buildings
-      data.vehicles ? parseFloat(data.vehicles) : 0,            // vehicles
-      data.furniture ? parseFloat(data.furniture) : 0,          // furniture
-      data.equipment ? parseFloat(data.equipment) : 0,          // equipment
-      data.jewellery ? parseFloat(data.jewellery) : 0,          // jewellery
-      data.other_personal_property ? parseFloat(data.other_personal_property) : 0, // other_personal_property
-      data.land ? parseFloat(data.land) : 0,                    // land
-      data.home_car_insurance ? parseFloat(data.home_car_insurance) : 0, // home_car_insurance
-      data.accrued_rent_rates ? parseFloat(data.accrued_rent_rates) : 0, // accrued_rent_rates
-      data.accrued_taxes ? parseFloat(data.accrued_taxes) : 0,  // accrued_taxes
-      data.other_accruals ? parseFloat(data.other_accruals) : 0, // other_accruals
-      data.car_loan ? parseFloat(data.car_loan) : 0,            // car_loan
-      data.housing_loan ? parseFloat(data.housing_loan) : 0,    // housing_loan
-      data.bank_loans_overdrafts ? parseFloat(data.bank_loans_overdrafts) : 0, // bank_loans_overdrafts
-      data.personal_loans ? parseFloat(data.personal_loans) : 0, // personal_loans
-      data.other_loans ? parseFloat(data.other_loans) : 0,      // other_loans
-    ];
-    
-    if (exists) {
-      // UPDATE existing record
-      const sql = `
-        UPDATE economic_status SET
-          ghana_card_tin = ?,
-          tax_details = ?,
-          owns_assets = ?,
-          assets = ?,
-          tax_certificate_name = ?,
-          property_tax_name = ?,
-          cash_on_hand = ?,
-          current_account = ?,
-          savings_account = ?,
-          fixed_deposits = ?,
-          loans_to_others = ?,
-          prepayments = ?,
-          investment_shares = ?,
-          unit_trusts = ?,
-          treasury_bills = ?,
-          other_securities = ?,
-          buildings = ?,
-          vehicles = ?,
-          furniture = ?,
-          equipment = ?,
-          jewellery = ?,
-          other_personal_property = ?,
-          land = ?,
-          home_car_insurance = ?,
-          accrued_rent_rates = ?,
-          accrued_taxes = ?,
-          other_accruals = ?,
-          car_loan = ?,
-          housing_loan = ?,
-          bank_loans_overdrafts = ?,
-          personal_loans = ?,
-          other_loans = ?,
-          tax_clearance_path = ?,
-          property_tax_path = ?
-        WHERE user_id = ?
-      `;
-      
-      const updateValues = [...values, finalTaxPath, finalPropertyPath, userId];
-      await connection.query(sql, updateValues);
+    if (existing.rows.length > 0) {
+      // UPDATE - 34 SET columns + WHERE clause
+      await pool.query(
+        `UPDATE economic_status SET
+          ghana_card_tin = $1,
+          tax_details = $2,
+          owns_assets = $3,
+          assets = $4,
+          tax_certificate_name = $5,
+          property_tax_name = $6,
+          cash_on_hand = $7,
+          current_account = $8,
+          savings_account = $9,
+          fixed_deposits = $10,
+          loans_to_others = $11,
+          prepayments = $12,
+          investment_shares = $13,
+          unit_trusts = $14,
+          treasury_bills = $15,
+          other_securities = $16,
+          buildings = $17,
+          vehicles = $18,
+          furniture = $19,
+          equipment = $20,
+          jewellery = $21,
+          other_personal_property = $22,
+          land = $23,
+          home_car_insurance = $24,
+          accrued_rent_rates = $25,
+          accrued_taxes = $26,
+          other_accruals = $27,
+          car_loan = $28,
+          housing_loan = $29,
+          bank_loans_overdrafts = $30,
+          personal_loans = $31,
+          other_loans = $32,
+          tax_clearance_path = $33,
+          property_tax_path = $34
+        WHERE user_id = $35`,
+        [
+          ghanaCardTin,
+          JSON.stringify(taxDetails),
+          ownsAssets,
+          JSON.stringify(assets),
+          taxName,
+          propertyName,
+          safeNumber(data.cash_on_hand),
+          safeNumber(data.current_account),
+          safeNumber(data.savings_account),
+          safeNumber(data.fixed_deposits),
+          safeNumber(data.loans_to_others),
+          safeNumber(data.prepayments),
+          safeNumber(data.investment_shares),
+          safeNumber(data.unit_trusts),
+          safeNumber(data.treasury_bills),
+          safeNumber(data.other_securities),
+          safeNumber(data.buildings),
+          safeNumber(data.vehicles),
+          safeNumber(data.furniture),
+          safeNumber(data.equipment),
+          safeNumber(data.jewellery),
+          safeNumber(data.other_personal_property),
+          safeNumber(data.land),
+          safeNumber(data.home_car_insurance),
+          safeNumber(data.accrued_rent_rates),
+          safeNumber(data.accrued_taxes),
+          safeNumber(data.other_accruals),
+          safeNumber(data.car_loan),
+          safeNumber(data.housing_loan),
+          safeNumber(data.bank_loans_overdrafts),
+          safeNumber(data.personal_loans),
+          safeNumber(data.other_loans),
+          finalTaxPath,
+          finalPropertyPath,
+          userId
+        ]
+      );
       console.log('Economic status updated for user:', userId);
-      await connection.commit();
-      res.json({ message: 'Economic status updated successfully' });
-      
     } else {
-      // INSERT new record
-      const sql = `
-        INSERT INTO economic_status (
+      // INSERT - 35 values (user_id + 34 data columns) - NO id column
+      await pool.query(
+        `INSERT INTO economic_status (
           user_id, ghana_card_tin, tax_details, owns_assets, assets,
-          tax_certificate_name, property_tax_name,
-          cash_on_hand, current_account, savings_account, fixed_deposits,
-          loans_to_others, prepayments, investment_shares, unit_trusts,
-          treasury_bills, other_securities, buildings, vehicles,
-          furniture, equipment, jewellery, other_personal_property,
-          land, home_car_insurance, accrued_rent_rates, accrued_taxes,
-          other_accruals, car_loan, housing_loan, bank_loans_overdrafts,
-          personal_loans, other_loans, tax_clearance_path, property_tax_path
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `;
-      
-      const insertValues = [userId, ...values, finalTaxPath, finalPropertyPath];
-      await connection.query(sql, insertValues);
+          tax_certificate_name, property_tax_name, cash_on_hand, current_account,
+          savings_account, fixed_deposits, loans_to_others, prepayments,
+          investment_shares, unit_trusts, treasury_bills, other_securities,
+          buildings, vehicles, furniture, equipment, jewellery, other_personal_property,
+          land, home_car_insurance, accrued_rent_rates, accrued_taxes, other_accruals,
+          car_loan, housing_loan, bank_loans_overdrafts, personal_loans, other_loans,
+          tax_clearance_path, property_tax_path
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35)`,
+        [
+          userId,
+          ghanaCardTin,
+          JSON.stringify(taxDetails),
+          ownsAssets,
+          JSON.stringify(assets),
+          taxName,
+          propertyName,
+          safeNumber(data.cash_on_hand),
+          safeNumber(data.current_account),
+          safeNumber(data.savings_account),
+          safeNumber(data.fixed_deposits),
+          safeNumber(data.loans_to_others),
+          safeNumber(data.prepayments),
+          safeNumber(data.investment_shares),
+          safeNumber(data.unit_trusts),
+          safeNumber(data.treasury_bills),
+          safeNumber(data.other_securities),
+          safeNumber(data.buildings),
+          safeNumber(data.vehicles),
+          safeNumber(data.furniture),
+          safeNumber(data.equipment),
+          safeNumber(data.jewellery),
+          safeNumber(data.other_personal_property),
+          safeNumber(data.land),
+          safeNumber(data.home_car_insurance),
+          safeNumber(data.accrued_rent_rates),
+          safeNumber(data.accrued_taxes),
+          safeNumber(data.other_accruals),
+          safeNumber(data.car_loan),
+          safeNumber(data.housing_loan),
+          safeNumber(data.bank_loans_overdrafts),
+          safeNumber(data.personal_loans),
+          safeNumber(data.other_loans),
+          finalTaxPath,
+          finalPropertyPath
+        ]
+      );
       console.log('Economic status saved for user:', userId);
-      await connection.commit();
-      res.status(201).json({ message: 'Economic status saved successfully' });
     }
+    
+    res.json({ message: 'Economic status saved successfully' });
     
   } catch (error) {
-    if (connection) {
-      await connection.rollback();
-    }
     console.error('Save economic status error:', error);
     res.status(500).json({ message: 'Server error', error: String(error) });
-  } finally {
-    if (connection) {
-      connection.release();
-    }
   }
 };
+
 export const getEconomicStatus = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
@@ -1303,12 +1257,12 @@ export const getEconomicStatus = async (req: AuthRequest, res: Response) => {
     
     console.log('Getting economic status for user:', userId);
     
-    const [rows] = await pool.execute(
-      'SELECT * FROM economic_status WHERE user_id = ?',
+    const rows = await pool.query(
+      'SELECT * FROM economic_status WHERE user_id = $1',
       [userId]
     );
     
-    const data = (rows as any[])[0];
+    const data = rows.rows[0];
     
     if (data) {
       // Parse JSON fields
@@ -1338,7 +1292,7 @@ export const getEconomicStatus = async (req: AuthRequest, res: Response) => {
         data.assets = [];
       }
       
-      // Ensure numeric values are numbers, not strings
+      // Ensure numeric values are numbers
       const numericFields = [
         'cash_on_hand', 'current_account', 'savings_account', 'fixed_deposits',
         'loans_to_others', 'prepayments', 'investment_shares', 'unit_trusts',
@@ -1356,12 +1310,6 @@ export const getEconomicStatus = async (req: AuthRequest, res: Response) => {
           data[field] = 0;
         }
       });
-      
-      // Log file paths for debugging
-      console.log('Tax clearance path:', data.tax_clearance_path);
-      console.log('Property tax path:', data.property_tax_path);
-      console.log('Tax certificate name:', data.tax_certificate_name);
-      console.log('Property tax name:', data.property_tax_name);
     }
     
     res.json({ data: data || null });
@@ -1369,7 +1317,6 @@ export const getEconomicStatus = async (req: AuthRequest, res: Response) => {
     console.error('Get economic status error:', error);
     res.status(500).json({ message: 'Server error', error: String(error) });
   }
-
 };
 
 // ==================== INSURANCE PROFILE ====================
@@ -1382,7 +1329,6 @@ export const saveInsuranceProfile = async (req: AuthRequest, res: Response) => {
     
     let data = req.body;
     
-    // Parse data if it's a string or has nested data field
     if (typeof data === 'string') {
       try {
         data = JSON.parse(data);
@@ -1401,15 +1347,13 @@ export const saveInsuranceProfile = async (req: AuthRequest, res: Response) => {
     
     console.log('Save insurance profile - Received data:', JSON.stringify(data, null, 2));
     
-    // Check if record exists
-    const [existing] = await pool.execute(
-      'SELECT id FROM insurance_profile WHERE user_id = ?',
+    const existing = await pool.query(
+      'SELECT id FROM insurance_profile WHERE user_id = $1',
       [userId]
     );
     
-    const exists = (existing as any[]).length > 0;
+    const exists = existing.rows.length > 0;
     
-    // Prepare values with null handling - convert empty strings to null
     const entityName = data.entity_name || null;
     const entityAddress = data.entity_address || null;
     const entityDigitalAddress = data.entity_digital_address || null;
@@ -1419,26 +1363,24 @@ export const saveInsuranceProfile = async (req: AuthRequest, res: Response) => {
     const bankers = data.bankers ? JSON.stringify(data.bankers) : '[]';
     const auditors = data.auditors ? JSON.stringify(data.auditors) : '[]';
     const directors = data.directors ? JSON.stringify(data.directors) : '[]';
-    // Convert empty string to null
     const reasonForEstablishing = data.reason_for_establishing && data.reason_for_establishing.trim() !== '' 
       ? data.reason_for_establishing 
       : null;
     
     if (exists) {
-      // Update existing record
-      await pool.execute(
+      await pool.query(
         `UPDATE insurance_profile SET
-          entity_name = ?,
-          entity_address = ?,
-          entity_digital_address = ?,
-          popular_spot = ?,
-          incorporation_date = ?,
-          registration_number = ?,
-          bankers = ?,
-          auditors = ?,
-          directors = ?,
-          reason_for_establishing = ?
-        WHERE user_id = ?`,
+          entity_name = $1,
+          entity_address = $2,
+          entity_digital_address = $3,
+          popular_spot = $4,
+          incorporation_date = $5,
+          registration_number = $6,
+          bankers = $7,
+          auditors = $8,
+          directors = $9,
+          reason_for_establishing = $10
+        WHERE user_id = $11`,
         [
           entityName,
           entityAddress,
@@ -1456,13 +1398,12 @@ export const saveInsuranceProfile = async (req: AuthRequest, res: Response) => {
       console.log('Insurance profile updated for user:', userId);
       res.json({ message: 'Insurance profile updated successfully' });
     } else {
-      // Insert new record
-      await pool.execute(
+      await pool.query(
         `INSERT INTO insurance_profile (
           user_id, entity_name, entity_address, entity_digital_address, popular_spot,
           incorporation_date, registration_number, bankers, auditors,
           directors, reason_for_establishing
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
           userId,
           entityName,
@@ -1495,15 +1436,14 @@ export const getInsuranceProfile = async (req: AuthRequest, res: Response) => {
     
     console.log('Getting insurance profile for user:', userId);
     
-    const [rows] = await pool.execute(
-      'SELECT * FROM insurance_profile WHERE user_id = ?',
+    const rows = await pool.query(
+      'SELECT * FROM insurance_profile WHERE user_id = $1',
       [userId]
     );
     
-    const data = (rows as any[])[0];
+    const data = rows.rows[0];
     
     if (data) {
-      // Parse JSON fields safely
       if (data.bankers) {
         try {
           data.bankers = typeof data.bankers === 'string' ? JSON.parse(data.bankers) : data.bankers;
@@ -1537,7 +1477,6 @@ export const getInsuranceProfile = async (req: AuthRequest, res: Response) => {
         data.directors = [];
       }
       
-      // Format date if exists
       if (data.incorporation_date) {
         const date = new Date(data.incorporation_date);
         if (!isNaN(date.getTime())) {
@@ -1563,7 +1502,6 @@ export const saveComplianceGovernance = async (req: AuthRequest, res: Response) 
     
     let data = req.body;
     
-    // Parse data if it's a string or has nested data field
     if (typeof data === 'string') {
       try {
         data = JSON.parse(data);
@@ -1582,21 +1520,20 @@ export const saveComplianceGovernance = async (req: AuthRequest, res: Response) 
     
     console.log('Save compliance governance - Received data:', JSON.stringify(data, null, 2));
     
-    // Helper function to convert boolean to 'yes'/'no'
     const toYesNo = (value: any): string => {
       if (value === true || value === 'yes' || value === 1) return 'yes';
       return 'no';
     };
     
     // Check if record exists
-    const [existing] = await pool.execute(
-      'SELECT id FROM compliance_governance WHERE user_id = ?',
+    const existing = await pool.query(
+      'SELECT id FROM compliance_governance WHERE user_id = $1',
       [userId]
     );
     
-    const exists = (existing as any[]).length > 0;
+    const exists = existing.rows.length > 0;
     
-    // Prepare main fields
+    // Prepare values (53 data columns)
     const relationshipIntended = data.relationship_intended || null;
     const capacities = data.capacities ? JSON.stringify(data.capacities) : '[]';
     const currentRelationships = data.current_relationships ? JSON.stringify(data.current_relationships) : '[]';
@@ -1610,16 +1547,16 @@ export const saveComplianceGovernance = async (req: AuthRequest, res: Response) 
     const beneficialNumber = data.beneficial_number || null;
     const beneficialValue = data.beneficial_value || null;
     const beneficialClass = data.beneficial_class || null;
-    const trusteeNominee = data.trustee_nominee || null;
+    const trusteeNominee = data.trustee_nominee || 'no';
     const trusteeNomineeDetails = data.trustee_nominee_details || null;
-    const sharesCharged = data.shares_charged || null;
+    const sharesCharged = data.shares_charged || 'no';
     const sharesChargedDetails = data.shares_charged_details || null;
-    const control = data.control || null;
+    const control = data.control || 'no';
     const controlDetails = data.control_details || null;
-    const litigation = data.litigation || null;
+    const litigation = data.litigation || 'no';
     const litigationDetails = data.litigation_details || null;
     
-    // Convert conduct fields to 'yes'/'no'
+    // Convert conduct fields
     const conductCensured = toYesNo(data.conduct_censured);
     const conductCensuredDetails = data.conduct_censured_details || null;
     const conductDisciplined = toYesNo(data.conduct_disciplined);
@@ -1637,7 +1574,7 @@ export const saveComplianceGovernance = async (req: AuthRequest, res: Response) 
     const conductCodeOfEthics = toYesNo(data.conduct_code_of_ethics);
     const conductCodeOfEthicsDetails = data.conduct_code_of_ethics_details || null;
     
-    // Convert financial fields to 'yes'/'no'
+    // Convert financial fields
     const financialOwePerson = toYesNo(data.financial_owe_person);
     const financialOwePersonDetails = data.financial_owe_person_details || null;
     const financialJudgmentDebtor = toYesNo(data.financial_judgment_debtor);
@@ -1645,7 +1582,7 @@ export const saveComplianceGovernance = async (req: AuthRequest, res: Response) 
     const financialArrangingCreditors = toYesNo(data.financial_arranging_creditors);
     const financialArrangingCreditorsDetails = data.financial_arranging_creditors_details || null;
     
-    // Convert insolvency fields to 'yes'/'no'
+    // Convert insolvency fields
     const insolvencyDeclaredInsolvent = toYesNo(data.insolvency_declared_insolvent);
     const insolvencyDeclaredInsolventDetails = data.insolvency_declared_insolvent_details || null;
     const insolvencyBankrupt = toYesNo(data.insolvency_bankrupt);
@@ -1653,225 +1590,170 @@ export const saveComplianceGovernance = async (req: AuthRequest, res: Response) 
     const insolvencyWoundUp = toYesNo(data.insolvency_wound_up);
     const insolvencyWoundUpDetails = data.insolvency_wound_up_details || null;
     
-    // Convert misconduct fields to 'yes'/'no'
+    // Convert misconduct fields
     const misconductSanctioned = toYesNo(data.misconduct_sanctioned);
     const misconductSanctionedDetails = data.misconduct_sanctioned_details || null;
     const misconductFraudMalfeasance = toYesNo(data.misconduct_fraud_malfeasance);
     const misconductFraudMalfeasanceDetails = data.misconduct_fraud_malfeasance_details || null;
     
+    // All 53 data values in order
+    const dataValues = [
+      relationshipIntended,
+      capacities,
+      currentRelationships,
+      relationshipType,
+      previousRelationships,
+      licenseApplicationStatus,
+      licenseApplicationReason,
+      sharesNumber,
+      sharesValue,
+      sharesClass,
+      beneficialNumber,
+      beneficialValue,
+      beneficialClass,
+      trusteeNominee,
+      trusteeNomineeDetails,
+      sharesCharged,
+      sharesChargedDetails,
+      control,
+      controlDetails,
+      litigation,
+      litigationDetails,
+      conductCensured,
+      conductCensuredDetails,
+      conductDisciplined,
+      conductDisciplinedDetails,
+      conductWarned,
+      conductWarnedDetails,
+      conductPubliclyCriticised,
+      conductPubliclyCriticisedDetails,
+      conductCourtInvestigation,
+      conductCourtInvestigationDetails,
+      conductRegulatoryInvestigation,
+      conductRegulatoryInvestigationDetails,
+      conductProfessionalInvestigation,
+      conductProfessionalInvestigationDetails,
+      conductCodeOfEthics,
+      conductCodeOfEthicsDetails,
+      financialOwePerson,
+      financialOwePersonDetails,
+      financialJudgmentDebtor,
+      financialJudgmentDebtorDetails,
+      financialArrangingCreditors,
+      financialArrangingCreditorsDetails,
+      insolvencyDeclaredInsolvent,
+      insolvencyDeclaredInsolventDetails,
+      insolvencyBankrupt,
+      insolvencyBankruptDetails,
+      insolvencyWoundUp,
+      insolvencyWoundUpDetails,
+      misconductSanctioned,
+      misconductSanctionedDetails,
+      misconductFraudMalfeasance,
+      misconductFraudMalfeasanceDetails
+    ];
+    
     if (exists) {
-      // Update existing record
-      const sql = `
-        UPDATE compliance_governance SET
-          relationship_intended = ?,
-          capacities = ?,
-          current_relationships = ?,
-          relationship_type = ?,
-          previous_relationships = ?,
-          license_application_status = ?,
-          license_application_reason = ?,
-          shares_number = ?,
-          shares_value = ?,
-          shares_class = ?,
-          beneficial_number = ?,
-          beneficial_value = ?,
-          beneficial_class = ?,
-          trustee_nominee = ?,
-          trustee_nominee_details = ?,
-          shares_charged = ?,
-          shares_charged_details = ?,
-          control = ?,
-          control_details = ?,
-          litigation = ?,
-          litigation_details = ?,
-          conduct_censured = ?,
-          conduct_censured_details = ?,
-          conduct_disciplined = ?,
-          conduct_disciplined_details = ?,
-          conduct_warned = ?,
-          conduct_warned_details = ?,
-          conduct_publicly_criticised = ?,
-          conduct_publicly_criticised_details = ?,
-          conduct_court_investigation = ?,
-          conduct_court_investigation_details = ?,
-          conduct_regulatory_investigation = ?,
-          conduct_regulatory_investigation_details = ?,
-          conduct_professional_investigation = ?,
-          conduct_professional_investigation_details = ?,
-          conduct_code_of_ethics = ?,
-          conduct_code_of_ethics_details = ?,
-          financial_owe_person = ?,
-          financial_owe_person_details = ?,
-          financial_judgment_debtor = ?,
-          financial_judgment_debtor_details = ?,
-          financial_arranging_creditors = ?,
-          financial_arranging_creditors_details = ?,
-          insolvency_declared_insolvent = ?,
-          insolvency_declared_insolvent_details = ?,
-          insolvency_bankrupt = ?,
-          insolvency_bankrupt_details = ?,
-          insolvency_wound_up = ?,
-          insolvency_wound_up_details = ?,
-          misconduct_sanctioned = ?,
-          misconduct_sanctioned_details = ?,
-          misconduct_fraud_malfeasance = ?,
-          misconduct_fraud_malfeasance_details = ?
-        WHERE user_id = ?
+      // UPDATE - build SET clause with 53 columns
+      const setClause = `
+        relationship_intended = $1,
+        capacities = $2,
+        current_relationships = $3,
+        relationship_type = $4,
+        previous_relationships = $5,
+        license_application_status = $6,
+        license_application_reason = $7,
+        shares_number = $8,
+        shares_value = $9,
+        shares_class = $10,
+        beneficial_number = $11,
+        beneficial_value = $12,
+        beneficial_class = $13,
+        trustee_nominee = $14,
+        trustee_nominee_details = $15,
+        shares_charged = $16,
+        shares_charged_details = $17,
+        control = $18,
+        control_details = $19,
+        litigation = $20,
+        litigation_details = $21,
+        conduct_censured = $22,
+        conduct_censured_details = $23,
+        conduct_disciplined = $24,
+        conduct_disciplined_details = $25,
+        conduct_warned = $26,
+        conduct_warned_details = $27,
+        conduct_publicly_criticised = $28,
+        conduct_publicly_criticised_details = $29,
+        conduct_court_investigation = $30,
+        conduct_court_investigation_details = $31,
+        conduct_regulatory_investigation = $32,
+        conduct_regulatory_investigation_details = $33,
+        conduct_professional_investigation = $34,
+        conduct_professional_investigation_details = $35,
+        conduct_code_of_ethics = $36,
+        conduct_code_of_ethics_details = $37,
+        financial_owe_person = $38,
+        financial_owe_person_details = $39,
+        financial_judgment_debtor = $40,
+        financial_judgment_debtor_details = $41,
+        financial_arranging_creditors = $42,
+        financial_arranging_creditors_details = $43,
+        insolvency_declared_insolvent = $44,
+        insolvency_declared_insolvent_details = $45,
+        insolvency_bankrupt = $46,
+        insolvency_bankrupt_details = $47,
+        insolvency_wound_up = $48,
+        insolvency_wound_up_details = $49,
+        misconduct_sanctioned = $50,
+        misconduct_sanctioned_details = $51,
+        misconduct_fraud_malfeasance = $52,
+        misconduct_fraud_malfeasance_details = $53
       `;
       
-      const updateValues = [
-        relationshipIntended,
-        capacities,
-        currentRelationships,
-        relationshipType,
-        previousRelationships,
-        licenseApplicationStatus,
-        licenseApplicationReason,
-        sharesNumber,
-        sharesValue,
-        sharesClass,
-        beneficialNumber,
-        beneficialValue,
-        beneficialClass,
-        trusteeNominee,
-        trusteeNomineeDetails,
-        sharesCharged,
-        sharesChargedDetails,
-        control,
-        controlDetails,
-        litigation,
-        litigationDetails,
-        conductCensured,
-        conductCensuredDetails,
-        conductDisciplined,
-        conductDisciplinedDetails,
-        conductWarned,
-        conductWarnedDetails,
-        conductPubliclyCriticised,
-        conductPubliclyCriticisedDetails,
-        conductCourtInvestigation,
-        conductCourtInvestigationDetails,
-        conductRegulatoryInvestigation,
-        conductRegulatoryInvestigationDetails,
-        conductProfessionalInvestigation,
-        conductProfessionalInvestigationDetails,
-        conductCodeOfEthics,
-        conductCodeOfEthicsDetails,
-        financialOwePerson,
-        financialOwePersonDetails,
-        financialJudgmentDebtor,
-        financialJudgmentDebtorDetails,
-        financialArrangingCreditors,
-        financialArrangingCreditorsDetails,
-        insolvencyDeclaredInsolvent,
-        insolvencyDeclaredInsolventDetails,
-        insolvencyBankrupt,
-        insolvencyBankruptDetails,
-        insolvencyWoundUp,
-        insolvencyWoundUpDetails,
-        misconductSanctioned,
-        misconductSanctionedDetails,
-        misconductFraudMalfeasance,
-        misconductFraudMalfeasanceDetails,
-        userId
-      ];
-      
-      await pool.execute(sql, updateValues);
+      await pool.query(
+        `UPDATE compliance_governance SET ${setClause} WHERE user_id = $54`,
+        [...dataValues, userId]
+      );
       console.log('Compliance governance updated for user:', userId);
-      res.json({ message: 'Compliance governance updated successfully' });
-      
     } else {
-      // Insert new record
-      const sql = `
-        INSERT INTO compliance_governance (
-          user_id, relationship_intended, capacities, current_relationships, relationship_type,
-          previous_relationships, license_application_status, license_application_reason,
-          shares_number, shares_value, shares_class, beneficial_number, beneficial_value, beneficial_class,
-          trustee_nominee, trustee_nominee_details, shares_charged, shares_charged_details,
-          control, control_details, litigation, litigation_details,
-          conduct_censured, conduct_censured_details, conduct_disciplined, conduct_disciplined_details,
-          conduct_warned, conduct_warned_details, conduct_publicly_criticised, conduct_publicly_criticised_details,
-          conduct_court_investigation, conduct_court_investigation_details, conduct_regulatory_investigation,
-          conduct_regulatory_investigation_details, conduct_professional_investigation,
-          conduct_professional_investigation_details, conduct_code_of_ethics, conduct_code_of_ethics_details,
-          financial_owe_person, financial_owe_person_details, financial_judgment_debtor,
-          financial_judgment_debtor_details, financial_arranging_creditors, financial_arranging_creditors_details,
-          insolvency_declared_insolvent, insolvency_declared_insolvent_details, insolvency_bankrupt,
-          insolvency_bankrupt_details, insolvency_wound_up, insolvency_wound_up_details,
-          misconduct_sanctioned, misconduct_sanctioned_details, misconduct_fraud_malfeasance,
-          misconduct_fraud_malfeasance_details
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      // INSERT - 54 values (user_id + 53 data columns)
+      const insertColumns = `
+        user_id, relationship_intended, capacities, current_relationships, relationship_type,
+        previous_relationships, license_application_status, license_application_reason,
+        shares_number, shares_value, shares_class, beneficial_number, beneficial_value, beneficial_class,
+        trustee_nominee, trustee_nominee_details, shares_charged, shares_charged_details,
+        control, control_details, litigation, litigation_details,
+        conduct_censured, conduct_censured_details, conduct_disciplined, conduct_disciplined_details,
+        conduct_warned, conduct_warned_details, conduct_publicly_criticised, conduct_publicly_criticised_details,
+        conduct_court_investigation, conduct_court_investigation_details, conduct_regulatory_investigation,
+        conduct_regulatory_investigation_details, conduct_professional_investigation,
+        conduct_professional_investigation_details, conduct_code_of_ethics, conduct_code_of_ethics_details,
+        financial_owe_person, financial_owe_person_details, financial_judgment_debtor,
+        financial_judgment_debtor_details, financial_arranging_creditors, financial_arranging_creditors_details,
+        insolvency_declared_insolvent, insolvency_declared_insolvent_details, insolvency_bankrupt,
+        insolvency_bankrupt_details, insolvency_wound_up, insolvency_wound_up_details,
+        misconduct_sanctioned, misconduct_sanctioned_details, misconduct_fraud_malfeasance,
+        misconduct_fraud_malfeasance_details
       `;
       
-      const insertValues = [
-        userId,
-        relationshipIntended,
-        capacities,
-        currentRelationships,
-        relationshipType,
-        previousRelationships,
-        licenseApplicationStatus,
-        licenseApplicationReason,
-        sharesNumber,
-        sharesValue,
-        sharesClass,
-        beneficialNumber,
-        beneficialValue,
-        beneficialClass,
-        trusteeNominee,
-        trusteeNomineeDetails,
-        sharesCharged,
-        sharesChargedDetails,
-        control,
-        controlDetails,
-        litigation,
-        litigationDetails,
-        conductCensured,
-        conductCensuredDetails,
-        conductDisciplined,
-        conductDisciplinedDetails,
-        conductWarned,
-        conductWarnedDetails,
-        conductPubliclyCriticised,
-        conductPubliclyCriticisedDetails,
-        conductCourtInvestigation,
-        conductCourtInvestigationDetails,
-        conductRegulatoryInvestigation,
-        conductRegulatoryInvestigationDetails,
-        conductProfessionalInvestigation,
-        conductProfessionalInvestigationDetails,
-        conductCodeOfEthics,
-        conductCodeOfEthicsDetails,
-        financialOwePerson,
-        financialOwePersonDetails,
-        financialJudgmentDebtor,
-        financialJudgmentDebtorDetails,
-        financialArrangingCreditors,
-        financialArrangingCreditorsDetails,
-        insolvencyDeclaredInsolvent,
-        insolvencyDeclaredInsolventDetails,
-        insolvencyBankrupt,
-        insolvencyBankruptDetails,
-        insolvencyWoundUp,
-        insolvencyWoundUpDetails,
-        misconductSanctioned,
-        misconductSanctionedDetails,
-        misconductFraudMalfeasance,
-        misconductFraudMalfeasanceDetails
-      ];
+      // Create placeholders: $1 for user_id, then $2 through $54 for data values
+      const placeholders = dataValues.map((_, i) => `$${i + 2}`).join(', ');
       
-      await pool.execute(sql, insertValues);
+      await pool.query(
+        `INSERT INTO compliance_governance (${insertColumns}) VALUES ($1, ${placeholders})`,
+        [userId, ...dataValues]
+      );
       console.log('Compliance governance saved for user:', userId);
-      res.status(201).json({ message: 'Compliance governance saved successfully' });
     }
+    
+    res.json({ message: 'Compliance governance saved successfully' });
+    
   } catch (error) {
     console.error('Save compliance governance error:', error);
     res.status(500).json({ message: 'Server error', error: String(error) });
   }
 };
-
-
-
 
 export const getComplianceGovernance = async (req: AuthRequest, res: Response) => {
   try {
@@ -1882,15 +1764,14 @@ export const getComplianceGovernance = async (req: AuthRequest, res: Response) =
     
     console.log('Getting compliance governance for user:', userId);
     
-    const [rows] = await pool.execute(
-      'SELECT * FROM compliance_governance WHERE user_id = ?',
+    const rows = await pool.query(
+      'SELECT * FROM compliance_governance WHERE user_id = $1',
       [userId]
     );
     
-    const data = (rows as any[])[0];
+    const data = rows.rows[0];
     
     if (data) {
-      // Parse JSON fields
       if (data.capacities) {
         try {
           data.capacities = typeof data.capacities === 'string' ? JSON.parse(data.capacities) : data.capacities;
@@ -1921,8 +1802,6 @@ export const getComplianceGovernance = async (req: AuthRequest, res: Response) =
         data.previous_relationships = [];
       }
       
-      // Convert ENUM 'yes'/'no' to boolean for ALL fields
-      // Conduct fields
       data.conduct_censured = data.conduct_censured === 'yes';
       data.conduct_disciplined = data.conduct_disciplined === 'yes';
       data.conduct_warned = data.conduct_warned === 'yes';
@@ -1932,21 +1811,17 @@ export const getComplianceGovernance = async (req: AuthRequest, res: Response) =
       data.conduct_professional_investigation = data.conduct_professional_investigation === 'yes';
       data.conduct_code_of_ethics = data.conduct_code_of_ethics === 'yes';
       
-      // Financial fields
       data.financial_owe_person = data.financial_owe_person === 'yes';
       data.financial_judgment_debtor = data.financial_judgment_debtor === 'yes';
       data.financial_arranging_creditors = data.financial_arranging_creditors === 'yes';
       
-      // Insolvency fields
       data.insolvency_declared_insolvent = data.insolvency_declared_insolvent === 'yes';
       data.insolvency_bankrupt = data.insolvency_bankrupt === 'yes';
       data.insolvency_wound_up = data.insolvency_wound_up === 'yes';
       
-      // Misconduct fields
       data.misconduct_sanctioned = data.misconduct_sanctioned === 'yes';
       data.misconduct_fraud_malfeasance = data.misconduct_fraud_malfeasance === 'yes';
       
-      // Also convert any other yes/no fields
       if (data.trustee_nominee !== undefined) {
         data.trustee_nominee = data.trustee_nominee === 'yes' ? 'yes' : 'no';
       }
@@ -1982,10 +1857,8 @@ export const savePoliceReport = async (req: AuthRequest, res: Response) => {
     console.log('Request file:', (req as any).file);
     console.log('Request body:', req.body);
     
-    // Get uploaded file
     const uploadedFile = (req as any).file;
     
-    // Parse data from request body
     if (req.body.data) {
       try {
         data = JSON.parse(req.body.data);
@@ -1997,7 +1870,6 @@ export const savePoliceReport = async (req: AuthRequest, res: Response) => {
       data = req.body;
     }
     
-    // Get file path and name if uploaded
     let reportPath = null;
     let reportName = null;
     
@@ -2008,7 +1880,6 @@ export const savePoliceReport = async (req: AuthRequest, res: Response) => {
       console.log('Original filename:', reportName);
     } else {
       console.log('No police report file uploaded');
-      // Use existing file info if available
       if (data.police_report_path) {
         reportPath = data.police_report_path;
       }
@@ -2017,15 +1888,13 @@ export const savePoliceReport = async (req: AuthRequest, res: Response) => {
       }
     }
     
-    // Check if record exists
-    const [existing] = await pool.execute(
-      'SELECT id FROM police_report WHERE user_id = ?',
+    const existing = await pool.query(
+      'SELECT id FROM police_report WHERE user_id = $1',
       [userId]
     );
     
-    const exists = (existing as any[]).length > 0;
+    const exists = existing.rows.length > 0;
     
-    // Prepare values
     const applicantFullName = data.applicant_full_name || null;
     const positionToBeHeld = data.position_to_be_held || null;
     const reportDate = data.report_date ? new Date(data.report_date).toISOString().split('T')[0] : null;
@@ -2045,18 +1914,17 @@ export const savePoliceReport = async (req: AuthRequest, res: Response) => {
     });
     
     if (exists) {
-      // Update existing record
-      await pool.execute(
+      await pool.query(
         `UPDATE police_report SET
-          applicant_full_name = ?,
-          position_to_be_held = ?,
-          report_date = ?,
-          applied_to_cid = ?,
-          application_date = ?,
-          application_reference = ?,
-          police_report_path = ?,
-          police_report_name = ?
-        WHERE user_id = ?`,
+          applicant_full_name = $1,
+          position_to_be_held = $2,
+          report_date = $3,
+          applied_to_cid = $4,
+          application_date = $5,
+          application_reference = $6,
+          police_report_path = $7,
+          police_report_name = $8
+        WHERE user_id = $9`,
         [
           applicantFullName,
           positionToBeHeld,
@@ -2071,13 +1939,12 @@ export const savePoliceReport = async (req: AuthRequest, res: Response) => {
       );
       console.log('Police report updated for user:', userId);
     } else {
-      // Insert new record
-      await pool.execute(
+      await pool.query(
         `INSERT INTO police_report (
           user_id, applicant_full_name, position_to_be_held, report_date,
           applied_to_cid, application_date, application_reference, 
           police_report_path, police_report_name
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
         [
           userId,
           applicantFullName,
@@ -2116,15 +1983,14 @@ export const getPoliceReport = async (req: AuthRequest, res: Response) => {
     
     console.log('Getting police report for user:', userId);
     
-    const [rows] = await pool.execute(
-      'SELECT * FROM police_report WHERE user_id = ?',
+    const rows = await pool.query(
+      'SELECT * FROM police_report WHERE user_id = $1',
       [userId]
     );
     
-    const data = (rows as any[])[0];
+    const data = rows.rows[0];
     
     if (data) {
-      // Format dates for frontend
       if (data.report_date) {
         const date = new Date(data.report_date);
         if (!isNaN(date.getTime())) {
@@ -2138,7 +2004,6 @@ export const getPoliceReport = async (req: AuthRequest, res: Response) => {
         }
       }
       
-      // Log for debugging
       console.log('Police report data loaded:', {
         applicant_full_name: data.applicant_full_name,
         police_report_path: data.police_report_path,
@@ -2153,7 +2018,6 @@ export const getPoliceReport = async (req: AuthRequest, res: Response) => {
   }
 };
 
-
 // ==================== DECLARATION ====================
 export const saveDeclaration = async (req: AuthRequest, res: Response) => {
   try {
@@ -2164,7 +2028,6 @@ export const saveDeclaration = async (req: AuthRequest, res: Response) => {
     
     let data = req.body;
     
-    // Parse data if it's a string or has nested data field
     if (typeof data === 'string') {
       try {
         data = JSON.parse(data);
@@ -2184,12 +2047,12 @@ export const saveDeclaration = async (req: AuthRequest, res: Response) => {
     console.log('Save declaration - Received data:', JSON.stringify(data, null, 2));
     
     // Check if record exists
-    const [existing] = await pool.execute(
-      'SELECT id FROM declaration WHERE user_id = ?',
+    const existing = await pool.query(
+      'SELECT id FROM declaration WHERE user_id = $1',
       [userId]
     );
     
-    const exists = (existing as any[]).length > 0;
+    const exists = existing.rows.length > 0;
     
     // Prepare values
     const applicantFullName = data.applicant_full_name || null;
@@ -2202,16 +2065,16 @@ export const saveDeclaration = async (req: AuthRequest, res: Response) => {
     
     if (exists) {
       // Update existing record
-      await pool.execute(
+      await pool.query(
         `UPDATE declaration SET
-          applicant_full_name = ?,
-          applicant_date = ?,
-          auditor_required = ?,
-          auditor_name = ?,
-          auditor_date = ?,
-          auditor_identification_number = ?,
-          auditor_signature = ?
-        WHERE user_id = ?`,
+          applicant_full_name = $1,
+          applicant_date = $2,
+          auditor_required = $3,
+          auditor_name = $4,
+          auditor_date = $5,
+          auditor_identification_number = $6,
+          auditor_signature = $7
+        WHERE user_id = $8`,
         [
           applicantFullName,
           applicantDate,
@@ -2226,11 +2089,11 @@ export const saveDeclaration = async (req: AuthRequest, res: Response) => {
       console.log('Declaration updated for user:', userId);
     } else {
       // Insert new record
-      await pool.execute(
+      await pool.query(
         `INSERT INTO declaration (
           user_id, applicant_full_name, applicant_date, auditor_required,
           auditor_name, auditor_date, auditor_identification_number, auditor_signature
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
         [
           userId,
           applicantFullName,
@@ -2245,16 +2108,40 @@ export const saveDeclaration = async (req: AuthRequest, res: Response) => {
       console.log('Declaration saved for user:', userId);
     }
     
-    // Check if this is a submission (declaration_confirmed = yes)
+    // Check if this is a submission
     const isSubmission = data.declaration_confirmed === 'yes' || data.submitted === true;
     
     if (isSubmission) {
-      // Get user email and details
-      const [userRows] = await pool.execute(
-        'SELECT email, full_name FROM users WHERE id = ?',
+      // ========== UPDATE APPLICATION STATUS ==========
+      const existingStatus = await pool.query(
+        'SELECT id FROM application_status WHERE user_id = $1',
         [userId]
       );
-      const user = (userRows as any[])[0];
+      
+      if (existingStatus.rows.length > 0) {
+        await pool.query(
+          `UPDATE application_status 
+           SET status = 'submitted', 
+               submitted_at = NOW(),
+               updated_at = NOW()
+           WHERE user_id = $1`,
+          [userId]
+        );
+      } else {
+        await pool.query(
+          `INSERT INTO application_status (user_id, status, submitted_at) 
+           VALUES ($1, 'submitted', NOW())`,
+          [userId]
+        );
+      }
+      console.log(`✅ Application status updated to 'submitted' for user ${userId}`);
+      
+      // ========== SEND EMAIL AND NOTIFICATIONS ==========
+      const userRows = await pool.query(
+        'SELECT email, full_name FROM users WHERE id = $1',
+        [userId]
+      );
+      const user = userRows.rows[0];
       
       if (user && user.email) {
         const details = {
@@ -2262,7 +2149,7 @@ export const saveDeclaration = async (req: AuthRequest, res: Response) => {
           date: new Date().toLocaleDateString(),
         };
         
-        // Send submission confirmation email
+        // Send email confirmation
         sendStatusUpdateEmail(
           user.email,
           user.full_name || 'Applicant',
@@ -2278,32 +2165,33 @@ export const saveDeclaration = async (req: AuthRequest, res: Response) => {
           console.error(`❌ Email error for ${user.email}:`, err);
         });
         
-        // ========== CREATE NOTIFICATIONS FOR SUBMISSION ==========
-        
-        // 1. Notify all admin users about the new submission
-        const [admins] = await pool.execute(
-          'SELECT id FROM users WHERE role = "admin"'
+        // Notify admins
+        const admins = await pool.query(
+          'SELECT id FROM users WHERE role = $1',
+          ['admin']
         );
         
-        for (const admin of admins as any[]) {
+        for (const admin of admins.rows) {
           await createNotification(
             admin.id,
             'New Application Submitted',
             `${user.full_name || 'A user'} has submitted a new insurance application for review`,
             'info',
             '/admin/applications',
-            { userId: userId, userName: user.full_name }
+            { userId: userId, userName: user.full_name, submittedAt: new Date().toISOString() },
+            'app_submission'
           );
         }
         
-        // 2. Notify the user that their application was submitted successfully
+        // Notify applicant
         await createNotification(
           userId,
-          'Application Submitted',
-          'Your application has been successfully submitted and is now under review by the National Insurance Commission',
+          'Application Submitted Successfully',
+          'Your application has been successfully submitted and is now under review.',
           'success',
           '/submission',
-          { applicationId: userId }
+          { applicationId: userId, submittedAt: new Date().toISOString() },
+          'app_submission'
         );
         
         console.log(`✅ Notifications created for user ${userId} submission`);
@@ -2316,6 +2204,7 @@ export const saveDeclaration = async (req: AuthRequest, res: Response) => {
     res.status(500).json({ message: 'Server error', error: String(error) });
   }
 };
+
 export const getDeclaration = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
@@ -2325,15 +2214,14 @@ export const getDeclaration = async (req: AuthRequest, res: Response) => {
     
     console.log('Getting declaration for user:', userId);
     
-    const [rows] = await pool.execute(
-      'SELECT * FROM declaration WHERE user_id = ?',
+    const rows = await pool.query(
+      'SELECT * FROM declaration WHERE user_id = $1',
       [userId]
     );
     
-    const data = (rows as any[])[0];
+    const data = rows.rows[0];
     
     if (data) {
-      // Format dates for frontend
       if (data.applicant_date) {
         const date = new Date(data.applicant_date);
         if (!isNaN(date.getTime())) {
@@ -2355,7 +2243,6 @@ export const getDeclaration = async (req: AuthRequest, res: Response) => {
   }
 };
 
-
 // ==================== APPLICATION STATUS ====================
 export const getApplicationStatus = async (req: AuthRequest, res: Response) => {
   try {
@@ -2364,16 +2251,16 @@ export const getApplicationStatus = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ message: 'Not authenticated' });
     }
     
-    const [rows] = await pool.execute(
-      'SELECT * FROM application_status WHERE user_id = ?',
+    const rows = await pool.query(
+      'SELECT * FROM application_status WHERE user_id = $1',
       [userId]
     );
     
     let status = 'draft';
     let message = '';
     
-    if ((rows as any[]).length > 0) {
-      const data = (rows as any[])[0];
+    if (rows.rows.length > 0) {
+      const data = rows.rows[0];
       status = data.status;
       
       switch (status) {
@@ -2406,14 +2293,7 @@ export const getApplicationStatus = async (req: AuthRequest, res: Response) => {
   }
 };
 
-
-
-
-
-// ==================== ADMIN DASHBOARD ====================
-// Get dashboard statistics
 // ==================== ADMIN DASHBOARD STATS ====================
-
 export const getAdminStats = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
@@ -2421,18 +2301,16 @@ export const getAdminStats = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ message: 'Not authenticated' });
     }
     
-    // Check if user is admin
-    const [userRows] = await pool.execute(
-      'SELECT role FROM users WHERE id = ?',
+    const userRows = await pool.query(
+      'SELECT role FROM users WHERE id = $1',
       [userId]
     );
-    const user = (userRows as any[])[0];
+    const user = userRows.rows[0];
     
     if (!user || user.role !== 'admin') {
       return res.status(403).json({ message: 'Access denied. Admin only.' });
     }
     
-    // Try to get from cache
     const cacheKey = 'admin_stats';
     const cachedStats = statsCache.get(cacheKey);
     
@@ -2443,7 +2321,6 @@ export const getAdminStats = async (req: AuthRequest, res: Response) => {
     
     console.log('🔄 Calculating fresh admin stats...');
     
-    // Run queries in parallel for better performance
     const [
       totalApplicationsResult,
       statusResult,
@@ -2451,8 +2328,8 @@ export const getAdminStats = async (req: AuthRequest, res: Response) => {
       completionRate,
       averageProcessingDays
     ] = await Promise.all([
-      pool.execute('SELECT COUNT(*) as total FROM users WHERE role = "user" OR role IS NULL'),
-      pool.execute(`
+      pool.query('SELECT COUNT(*) as total FROM users WHERE role = $1 OR role IS NULL', ['user']),
+      pool.query(`
         SELECT 
           COUNT(CASE WHEN status = 'submitted' THEN 1 END) as submitted,
           COUNT(CASE WHEN status = 'under_review' THEN 1 END) as under_review,
@@ -2462,26 +2339,25 @@ export const getAdminStats = async (req: AuthRequest, res: Response) => {
         FROM application_status
       `),
       getActiveUsersCount(),
-      getCompletionRateFromView(), // Using optimized view-based version
+      getCompletionRateFromView(),
       getAverageProcessingTime()
     ]);
     
-    const totalApplications = (totalApplicationsResult[0] as any[])[0].total;
-    const stats = (statusResult[0] as any[])[0];
+    const totalApplications = parseInt(totalApplicationsResult.rows[0].total);
+    const stats = statusResult.rows[0];
     
     const responseData = {
       totalApplications,
-      submitted: stats.submitted || 0,
-      underReview: stats.under_review || 0,
-      approved: stats.approved || 0,
-      rejected: stats.rejected || 0,
-      pending: stats.pending || 0,
+      submitted: parseInt(stats.submitted) || 0,
+      underReview: parseInt(stats.under_review) || 0,
+      approved: parseInt(stats.approved) || 0,
+      rejected: parseInt(stats.rejected) || 0,
+      pending: parseInt(stats.pending) || 0,
       activeUsers,
       completionRate,
       averageProcessingDays
     };
     
-    // Cache for 5 minutes
     statsCache.set(cacheKey, responseData);
     
     console.log('✅ Admin stats calculated and cached');
@@ -2494,7 +2370,6 @@ export const getAdminStats = async (req: AuthRequest, res: Response) => {
 };
 
 // Get all applications (for admin)
-// Get all applications (for admin)
 export const getAdminApplications = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
@@ -2505,19 +2380,17 @@ export const getAdminApplications = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ message: 'Not authenticated' });
     }
     
-    // Check if user is admin
-    const [userRows] = await pool.execute(
-      'SELECT role FROM users WHERE id = ?',
+    const userRows = await pool.query(
+      'SELECT role FROM users WHERE id = $1',
       [userId]
     );
-    const user = (userRows as any[])[0];
+    const user = userRows.rows[0];
     
     if (!user || user.role !== 'admin') {
       return res.status(403).json({ message: 'Access denied. Admin only.' });
     }
     
-    // Get all users with their application status
-    const [applications] = await pool.execute(`
+    const applications = await pool.query(`
       SELECT 
         u.id as user_id,
         u.email,
@@ -2534,9 +2407,9 @@ export const getAdminApplications = async (req: AuthRequest, res: Response) => {
       ORDER BY a.submitted_at DESC, u.created_at DESC
     `);
     
-    console.log('Applications found:', (applications as any[]).length);
+    console.log('Applications found:', applications.rows.length);
     
-    res.json({ applications: applications || [] });
+    res.json({ applications: applications.rows || [] });
   } catch (error) {
     console.error('Get admin applications error:', error);
     res.status(500).json({ message: 'Server error' });
@@ -2553,12 +2426,11 @@ export const getAdminApplicationDetails = async (req: AuthRequest, res: Response
       return res.status(401).json({ message: 'Not authenticated' });
     }
     
-    // Check if user is admin
-    const [userRows] = await pool.execute(
-      'SELECT role FROM users WHERE id = ?',
+    const userRows = await pool.query(
+      'SELECT role FROM users WHERE id = $1',
       [adminId]
     );
-    const admin = (userRows as any[])[0];
+    const admin = userRows.rows[0];
     
     if (!admin || admin.role !== 'admin') {
       return res.status(403).json({ message: 'Access denied. Admin only.' });
@@ -2568,82 +2440,71 @@ export const getAdminApplicationDetails = async (req: AuthRequest, res: Response
       return res.status(400).json({ message: 'User ID is required' });
     }
     
-    // Get user basic info
-    const [userInfo] = await pool.execute(
-      'SELECT id, email, full_name, created_at FROM users WHERE id = ?',
+    const userInfo = await pool.query(
+      'SELECT id, email, full_name, created_at FROM users WHERE id = $1',
       [userId]
     );
-    const user = (userInfo as any[])[0];
+    const user = userInfo.rows[0];
     
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
     
-    // Get personal details
-    const [personalDetails] = await pool.execute(
-      'SELECT * FROM personal_details WHERE user_id = ?',
+    const personalDetails = await pool.query(
+      'SELECT * FROM personal_details WHERE user_id = $1',
       [userId]
     );
     
-    // Get contact info
-    const [contactInfo] = await pool.execute(
-      'SELECT * FROM contact_info WHERE user_id = ?',
+    const contactInfo = await pool.query(
+      'SELECT * FROM contact_info WHERE user_id = $1',
       [userId]
     );
     
-    // Get education
-    const [secondaryEducation] = await pool.execute(
-      'SELECT * FROM secondary_education WHERE user_id = ? ORDER BY from_date DESC',
+    const secondaryEducation = await pool.query(
+      'SELECT * FROM secondary_education WHERE user_id = $1 ORDER BY from_date DESC',
       [userId]
     );
-    const [tertiaryEducation] = await pool.execute(
-      'SELECT * FROM tertiary_education WHERE user_id = ? ORDER BY from_date DESC',
+    const tertiaryEducation = await pool.query(
+      'SELECT * FROM tertiary_education WHERE user_id = $1 ORDER BY from_date DESC',
       [userId]
     );
-    const [informalEducation] = await pool.execute(
-      'SELECT * FROM informal_education WHERE user_id = ? ORDER BY id DESC',
-      [userId]
-    );
-    
-    // Get employment
-    const [employment] = await pool.execute(
-      'SELECT * FROM employment_history WHERE user_id = ? ORDER BY from_date DESC',
+    const informalEducation = await pool.query(
+      'SELECT * FROM informal_education WHERE user_id = $1 ORDER BY id DESC',
       [userId]
     );
     
-    // Get economic status
-    const [economicStatus] = await pool.execute(
-      'SELECT * FROM economic_status WHERE user_id = ?',
+    const employment = await pool.query(
+      'SELECT * FROM employment_history WHERE user_id = $1 ORDER BY from_date DESC',
       [userId]
     );
     
-    // Get insurance profile
-    const [insuranceProfile] = await pool.execute(
-      'SELECT * FROM insurance_profile WHERE user_id = ?',
+    const economicStatus = await pool.query(
+      'SELECT * FROM economic_status WHERE user_id = $1',
       [userId]
     );
     
-    // Get compliance governance
-    const [complianceGovernance] = await pool.execute(
-      'SELECT * FROM compliance_governance WHERE user_id = ?',
+    const insuranceProfile = await pool.query(
+      'SELECT * FROM insurance_profile WHERE user_id = $1',
       [userId]
     );
     
-    // Get police report
-    const [policeReport] = await pool.execute(
-      'SELECT * FROM police_report WHERE user_id = ?',
+    const complianceGovernance = await pool.query(
+      'SELECT * FROM compliance_governance WHERE user_id = $1',
       [userId]
     );
     
-    // Get declaration
-    const [declaration] = await pool.execute(
-      'SELECT * FROM declaration WHERE user_id = ?',
+    const policeReport = await pool.query(
+      'SELECT * FROM police_report WHERE user_id = $1',
       [userId]
     );
     
-    // Get application status
-    const [applicationStatus] = await pool.execute(
-      'SELECT * FROM application_status WHERE user_id = ?',
+    const declaration = await pool.query(
+      'SELECT * FROM declaration WHERE user_id = $1',
+      [userId]
+    );
+    
+    const applicationStatus = await pool.query(
+      'SELECT * FROM application_status WHERE user_id = $1',
       [userId]
     );
     
@@ -2654,20 +2515,20 @@ export const getAdminApplicationDetails = async (req: AuthRequest, res: Response
         full_name: user.full_name,
         registered_at: user.created_at
       },
-      personalDetails: (personalDetails as any[])[0] || null,
-      contactInfo: (contactInfo as any[])[0] || null,
+      personalDetails: personalDetails.rows[0] || null,
+      contactInfo: contactInfo.rows[0] || null,
       education: {
-        secondary: secondaryEducation || [],
-        tertiary: tertiaryEducation || [],
-        informal: informalEducation || []
+        secondary: secondaryEducation.rows || [],
+        tertiary: tertiaryEducation.rows || [],
+        informal: informalEducation.rows || []
       },
-      employment: employment || [],
-      economicStatus: (economicStatus as any[])[0] || null,
-      insuranceProfile: (insuranceProfile as any[])[0] || null,
-      complianceGovernance: (complianceGovernance as any[])[0] || null,
-      policeReport: (policeReport as any[])[0] || null,
-      declaration: (declaration as any[])[0] || null,
-      applicationStatus: (applicationStatus as any[])[0] || { status: 'draft' }
+      employment: employment.rows || [],
+      economicStatus: economicStatus.rows[0] || null,
+      insuranceProfile: insuranceProfile.rows[0] || null,
+      complianceGovernance: complianceGovernance.rows[0] || null,
+      policeReport: policeReport.rows[0] || null,
+      declaration: declaration.rows[0] || null,
+      applicationStatus: applicationStatus.rows[0] || { status: 'draft' }
     });
   } catch (error) {
     console.error('Get admin application details error:', error);
@@ -2675,8 +2536,6 @@ export const getAdminApplicationDetails = async (req: AuthRequest, res: Response
   }
 };
 
-
-// Update application status (approve/reject)
 // Update application status (approve/reject)
 export const updateApplicationStatus = async (req: AuthRequest, res: Response) => {
   try {
@@ -2688,12 +2547,11 @@ export const updateApplicationStatus = async (req: AuthRequest, res: Response) =
       return res.status(401).json({ message: 'Not authenticated' });
     }
     
-    // Check if user is admin
-    const [userRows] = await pool.execute(
-      'SELECT role FROM users WHERE id = ?',
+    const userRows = await pool.query(
+      'SELECT role FROM users WHERE id = $1',
       [adminId]
     );
-    const admin = (userRows as any[])[0];
+    const admin = userRows.rows[0];
     
     if (!admin || admin.role !== 'admin') {
       return res.status(403).json({ message: 'Access denied. Admin only.' });
@@ -2703,26 +2561,23 @@ export const updateApplicationStatus = async (req: AuthRequest, res: Response) =
       return res.status(400).json({ message: 'User ID is required' });
     }
     
-    // Validate status
     const validStatuses = ['submitted', 'under_review', 'approved', 'rejected', 'pending'];
     if (!validStatuses.includes(status)) {
       return res.status(400).json({ message: 'Invalid status' });
     }
     
-    // Get user info for email and notification (before updating)
-    const [userInfo] = await pool.execute(
-      'SELECT email, full_name FROM users WHERE id = ?',
+    const userInfo = await pool.query(
+      'SELECT email, full_name FROM users WHERE id = $1',
       [userId]
     );
-    const user = (userInfo as any[])[0];
+    const user = userInfo.rows[0];
     
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
     
-    // Check if status record exists
-    const [existing] = await pool.execute(
-      'SELECT id FROM application_status WHERE user_id = ?',
+    const existing = await pool.query(
+      'SELECT id FROM application_status WHERE user_id = $1',
       [userId]
     );
     
@@ -2734,41 +2589,36 @@ export const updateApplicationStatus = async (req: AuthRequest, res: Response) =
     const rejectionReasonValue = rejection_reason || null;
     const adminNotesValue = admin_notes || null;
     
-    if ((existing as any[]).length > 0) {
-      // Update existing record
-      await pool.execute(
+    if (existing.rows.length > 0) {
+      await pool.query(
         `UPDATE application_status SET 
-          status = ?,
-          submitted_at = COALESCE(?, submitted_at),
-          approved_at = COALESCE(?, approved_at),
-          rejected_at = COALESCE(?, rejected_at),
-          rejection_reason = ?,
-          admin_notes = ?,
-          reviewed_by = ?,
+          status = $1,
+          submitted_at = COALESCE($2, submitted_at),
+          approved_at = COALESCE($3, approved_at),
+          rejected_at = COALESCE($4, rejected_at),
+          rejection_reason = $5,
+          admin_notes = $6,
+          reviewed_by = $7,
           reviewed_at = NOW(),
           updated_at = NOW()
-        WHERE user_id = ?`,
+        WHERE user_id = $8`,
         [status, submittedAt, approvedAt, rejectedAt, rejectionReasonValue, adminNotesValue, adminId, userId]
       );
       console.log(`✅ Application status updated for user ${userId} to: ${status}`);
     } else {
-      // Insert new record
-      await pool.execute(
+      await pool.query(
         `INSERT INTO application_status (
           user_id, status, submitted_at, approved_at, rejected_at, 
           rejection_reason, admin_notes, reviewed_by, reviewed_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())`,
         [userId, status, submittedAt, approvedAt, rejectedAt, rejectionReasonValue, adminNotesValue, adminId]
       );
       console.log(`✅ Application status created for user ${userId}: ${status}`);
     }
     
-    // ========== INVALIDATE CACHE ==========
-    // Clear the cached admin stats since data has changed
     statsCache.invalidate('admin_stats');
     console.log('🗑️ Admin stats cache invalidated');
     
-    // ========== SEND EMAIL NOTIFICATION ==========
     if (user && user.email) {
       const details = {
         reference: `NIC-${userId}-${Date.now().toString(36).toUpperCase()}`,
@@ -2777,7 +2627,6 @@ export const updateApplicationStatus = async (req: AuthRequest, res: Response) =
         admin_notes: admin_notes
       };
       
-      // Send email asynchronously
       sendStatusUpdateEmail(
         user.email,
         user.full_name || 'Applicant',
@@ -2794,17 +2643,13 @@ export const updateApplicationStatus = async (req: AuthRequest, res: Response) =
       });
     }
     
-    // ========== CREATE NOTIFICATIONS BASED ON STATUS ==========
-    
-    // Get admin name for notification
-    const [adminInfo] = await pool.execute(
-      'SELECT full_name FROM users WHERE id = ?',
+    const adminInfo = await pool.query(
+      'SELECT full_name FROM users WHERE id = $1',
       [adminId]
     );
-    const adminName = (adminInfo as any[])[0]?.full_name || 'Admin';
+    const adminName = adminInfo.rows[0]?.full_name || 'Admin';
     
     if (status === 'approved') {
-      // Notify user of approval
       await createNotification(
         parseInt(userId),
         'Application Approved',
@@ -2816,12 +2661,11 @@ export const updateApplicationStatus = async (req: AuthRequest, res: Response) =
           approvedBy: adminName,
           approvedAt: now.toISOString()
         },
-        'app_approval' // Add preference key
+        'app_approval'
       );
       console.log(`✅ Approval notification sent to user ${userId}`);
       
     } else if (status === 'rejected') {
-      // Notify user of rejection
       await createNotification(
         parseInt(userId),
         'Application Rejected',
@@ -2834,12 +2678,11 @@ export const updateApplicationStatus = async (req: AuthRequest, res: Response) =
           rejectedBy: adminName,
           rejectedAt: now.toISOString()
         },
-          'app_rejection' // Add preference key
+        'app_rejection'
       );
       console.log(`✅ Rejection notification sent to user ${userId}`);
       
     } else if (status === 'under_review') {
-      // Notify user that application is under review
       await createNotification(
         parseInt(userId),
         'Application Under Review',
@@ -2851,7 +2694,6 @@ export const updateApplicationStatus = async (req: AuthRequest, res: Response) =
       console.log(`✅ Under review notification sent to user ${userId}`);
       
     } else if (status === 'pending') {
-      // Notify user that more information is needed
       await createNotification(
         parseInt(userId),
         'Additional Information Required',
@@ -2867,12 +2709,11 @@ export const updateApplicationStatus = async (req: AuthRequest, res: Response) =
       console.log(`✅ Pending notification sent to user ${userId}`);
     }
     
-    // Get the updated record to return
-    const [updated] = await pool.execute(
-      'SELECT * FROM application_status WHERE user_id = ?',
+    const updated = await pool.query(
+      'SELECT * FROM application_status WHERE user_id = $1',
       [userId]
     );
-    const updatedData = (updated as any[])[0];
+    const updatedData = updated.rows[0];
     
     res.json({ 
       message: 'Application status updated successfully', 
@@ -2898,38 +2739,34 @@ export const markSectionReviewed = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ message: 'Not authenticated' });
     }
     
-    // Check if admin
-    const [userRows] = await pool.execute(
-      'SELECT role FROM users WHERE id = ?',
+    const userRows = await pool.query(
+      'SELECT role FROM users WHERE id = $1',
       [adminId]
     );
-    const admin = (userRows as any[])[0];
+    const admin = userRows.rows[0];
     
     if (!admin || admin.role !== 'admin') {
       return res.status(403).json({ message: 'Access denied. Admin only.' });
     }
     
-    // Check if already reviewed
-    const [existing] = await pool.execute(
-      'SELECT id FROM application_section_reviews WHERE user_id = ? AND section_id = ?',
+    const existing = await pool.query(
+      'SELECT id FROM application_section_reviews WHERE user_id = $1 AND section_id = $2',
       [userId, section_id]
     );
     
-    if ((existing as any[]).length > 0) {
-      // Update existing
-      await pool.execute(
+    if (existing.rows.length > 0) {
+      await pool.query(
         `UPDATE application_section_reviews SET 
-          reviewed_by = ?,
+          reviewed_by = $1,
           reviewed_at = NOW(),
-          notes = COALESCE(?, notes)
-        WHERE user_id = ? AND section_id = ?`,
+          notes = COALESCE($2, notes)
+        WHERE user_id = $3 AND section_id = $4`,
         [adminId, notes, userId, section_id]
       );
     } else {
-      // Insert new
-      await pool.execute(
+      await pool.query(
         `INSERT INTO application_section_reviews (user_id, section_id, reviewed_by, notes)
-         VALUES (?, ?, ?, ?)`,
+         VALUES ($1, $2, $3, $4)`,
         [userId, section_id, adminId, notes]
       );
     }
@@ -2955,31 +2792,29 @@ export const getSectionReviews = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ message: 'Not authenticated' });
     }
     
-    // Check if admin
-    const [userRows] = await pool.execute(
-      'SELECT role FROM users WHERE id = ?',
+    const userRows = await pool.query(
+      'SELECT role FROM users WHERE id = $1',
       [adminId]
     );
-    const admin = (userRows as any[])[0];
+    const admin = userRows.rows[0];
     
     if (!admin || admin.role !== 'admin') {
       return res.status(403).json({ message: 'Access denied. Admin only.' });
     }
     
-    const [reviews] = await pool.execute(
-      'SELECT * FROM application_section_reviews WHERE user_id = ? ORDER BY reviewed_at DESC',
+    const reviews = await pool.query(
+      'SELECT * FROM application_section_reviews WHERE user_id = $1 ORDER BY reviewed_at DESC',
       [userId]
     );
     
-    res.json({ reviews: reviews || [] });
+    res.json({ reviews: reviews.rows || [] });
   } catch (error) {
     console.error('Get section reviews error:', error);
     res.status(500).json({ message: 'Server error' });
   }
 };
 
-
-// Test email endpoint (remove after testing)
+// Test email endpoint
 export const testEmail = async (req: AuthRequest, res: Response) => {
   try {
     const { email } = req.body;
@@ -3006,12 +2841,6 @@ export const testEmail = async (req: AuthRequest, res: Response) => {
 };
 
 // ==================== USER MANAGEMENT ====================
-
-// Get all users (admin only)
-// ==================== USER MANAGEMENT ====================
-
-// Get all users (admin only)
-// Get all users (admin only)
 export const getAllUsers = async (req: AuthRequest, res: Response) => {
   try {
     const adminId = req.user?.id;
@@ -3019,19 +2848,17 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ message: 'Not authenticated' });
     }
     
-    // Check if user is admin
-    const [userRows] = await pool.execute(
-      'SELECT role FROM users WHERE id = ?',
+    const userRows = await pool.query(
+      'SELECT role FROM users WHERE id = $1',
       [adminId]
     );
-    const admin = (userRows as any[])[0];
+    const admin = userRows.rows[0];
     
     if (!admin || admin.role !== 'admin') {
       return res.status(403).json({ message: 'Access denied. Admin only.' });
     }
     
-    // Get all users with their application status - REMOVED u.phone
-    const [users] = await pool.execute(`
+    const users = await pool.query(`
       SELECT 
         u.id,
         u.email,
@@ -3047,15 +2874,13 @@ export const getAllUsers = async (req: AuthRequest, res: Response) => {
       ORDER BY u.created_at DESC
     `);
     
-    res.json({ users: users || [] });
+    res.json({ users: users.rows || [] });
   } catch (error) {
     console.error('Get all users error:', error);
     res.status(500).json({ message: 'Server error' });
   }
 };
 
-// Get single user details
-// Get single user details
 export const getUserDetails = async (req: AuthRequest, res: Response) => {
   try {
     const adminId = req.user?.id;
@@ -3065,19 +2890,17 @@ export const getUserDetails = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ message: 'Not authenticated' });
     }
     
-    // Check if user is admin
-    const [userRows] = await pool.execute(
-      'SELECT role FROM users WHERE id = ?',
+    const userRows = await pool.query(
+      'SELECT role FROM users WHERE id = $1',
       [adminId]
     );
-    const admin = (userRows as any[])[0];
+    const admin = userRows.rows[0];
     
     if (!admin || admin.role !== 'admin') {
       return res.status(403).json({ message: 'Access denied. Admin only.' });
     }
     
-    // Get user details - REMOVED u.phone
-    const [users] = await pool.execute(
+    const users = await pool.query(
       `SELECT 
         u.id,
         u.email,
@@ -3091,11 +2914,11 @@ export const getUserDetails = async (req: AuthRequest, res: Response) => {
         a.rejection_reason
       FROM users u
       LEFT JOIN application_status a ON u.id = a.user_id
-      WHERE u.id = ?`,
+      WHERE u.id = $1`,
       [userId]
     );
     
-    const user = (users as any[])[0];
+    const user = users.rows[0];
     
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
@@ -3108,7 +2931,6 @@ export const getUserDetails = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// Reset user password (admin only)
 export const resetUserPassword = async (req: AuthRequest, res: Response) => {
   try {
     const adminId = req.user?.id;
@@ -3119,12 +2941,11 @@ export const resetUserPassword = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ message: 'Not authenticated' });
     }
     
-    // Check if user is admin
-    const [userRows] = await pool.execute(
-      'SELECT role FROM users WHERE id = ?',
+    const userRows = await pool.query(
+      'SELECT role FROM users WHERE id = $1',
       [adminId]
     );
-    const admin = (userRows as any[])[0];
+    const admin = userRows.rows[0];
     
     if (!admin || admin.role !== 'admin') {
       return res.status(403).json({ message: 'Access denied. Admin only.' });
@@ -3134,13 +2955,11 @@ export const resetUserPassword = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ message: 'Password must be at least 6 characters' });
     }
     
-    // Hash new password
     const bcrypt = require('bcryptjs');
     const hashedPassword = await bcrypt.hash(new_password, 10);
     
-    // Update password
-    await pool.execute(
-      'UPDATE users SET password_hash = ? WHERE id = ?',
+    await pool.query(
+      'UPDATE users SET password_hash = $1 WHERE id = $2',
       [hashedPassword, userId]
     );
     
@@ -3151,7 +2970,6 @@ export const resetUserPassword = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// Update user role (admin only)
 export const updateUserRole = async (req: AuthRequest, res: Response) => {
   try {
     const adminId = req.user?.id;
@@ -3162,30 +2980,26 @@ export const updateUserRole = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ message: 'Not authenticated' });
     }
     
-    // Check if user is admin
-    const [userRows] = await pool.execute(
-      'SELECT role FROM users WHERE id = ?',
+    const userRows = await pool.query(
+      'SELECT role FROM users WHERE id = $1',
       [adminId]
     );
-    const admin = (userRows as any[])[0];
+    const admin = userRows.rows[0];
     
     if (!admin || admin.role !== 'admin') {
       return res.status(403).json({ message: 'Access denied. Admin only.' });
     }
     
-    // Don't allow changing own role
     if (parseInt(userId) === adminId) {
       return res.status(400).json({ message: 'Cannot change your own role' });
     }
     
-    // Validate role
     if (!['user', 'admin'].includes(role)) {
       return res.status(400).json({ message: 'Invalid role' });
     }
     
-    // Update role
-    await pool.execute(
-      'UPDATE users SET role = ? WHERE id = ?',
+    await pool.query(
+      'UPDATE users SET role = $1 WHERE id = $2',
       [role, userId]
     );
     
@@ -3196,7 +3010,6 @@ export const updateUserRole = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// Delete user (admin only)
 export const deleteUser = async (req: AuthRequest, res: Response) => {
   try {
     const adminId = req.user?.id;
@@ -3206,24 +3019,21 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ message: 'Not authenticated' });
     }
     
-    // Check if user is admin
-    const [userRows] = await pool.execute(
-      'SELECT role FROM users WHERE id = ?',
+    const userRows = await pool.query(
+      'SELECT role FROM users WHERE id = $1',
       [adminId]
     );
-    const admin = (userRows as any[])[0];
+    const admin = userRows.rows[0];
     
     if (!admin || admin.role !== 'admin') {
       return res.status(403).json({ message: 'Access denied. Admin only.' });
     }
     
-    // Don't allow deleting own account
     if (parseInt(userId) === adminId) {
       return res.status(400).json({ message: 'Cannot delete your own account' });
     }
     
-    // Delete user (cascade will delete all related data)
-    await pool.execute('DELETE FROM users WHERE id = ?', [userId]);
+    await pool.query('DELETE FROM users WHERE id = $1', [userId]);
     
     res.json({ message: 'User deleted successfully' });
   } catch (error) {
@@ -3232,8 +3042,6 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// Get user's application progress
-// Get user's application progress
 export const getUserProgress = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
@@ -3241,7 +3049,6 @@ export const getUserProgress = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ message: 'Not authenticated' });
     }
 
-    // Sections to check - consistent with admin stats
     const sections = [
       { table: 'personal_details', name: 'Personal Details', path: '/personal-details' },
       { table: 'contact_info', name: 'Contact Information', path: '/contact-info' },
@@ -3258,20 +3065,19 @@ export const getUserProgress = async (req: AuthRequest, res: Response) => {
     const completedSections: string[] = [];
 
     for (const section of sections) {
-      const [rows] = await pool.execute(`SELECT * FROM ${section.table} WHERE user_id = ?`, [userId]);
-      const hasData = rows && (Array.isArray(rows) ? rows.length > 0 : Object.keys(rows).length > 0);
+      const rows = await pool.query(`SELECT * FROM ${section.table} WHERE user_id = $1`, [userId]);
+      const hasData = rows.rows.length > 0;
       if (hasData) {
         completed++;
         completedSections.push(section.name);
       }
     }
 
-    // Get application status
-    const [statusRows] = await pool.execute(
-      'SELECT status FROM application_status WHERE user_id = ?',
+    const statusRows = await pool.query(
+      'SELECT status FROM application_status WHERE user_id = $1',
       [userId]
     );
-    const status = (statusRows as any[])[0]?.status || 'draft';
+    const status = statusRows.rows[0]?.status || 'draft';
 
     res.json({
       completed,
@@ -3285,8 +3091,6 @@ export const getUserProgress = async (req: AuthRequest, res: Response) => {
   }
 };
 
-
-// Add this function to your controller (after the getAdminStats function)
 export const clearAdminStatsCache = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
@@ -3294,18 +3098,16 @@ export const clearAdminStatsCache = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ message: 'Not authenticated' });
     }
     
-    // Check if user is admin
-    const [userRows] = await pool.execute(
-      'SELECT role FROM users WHERE id = ?',
+    const userRows = await pool.query(
+      'SELECT role FROM users WHERE id = $1',
       [userId]
     );
-    const user = (userRows as any[])[0];
+    const user = userRows.rows[0];
     
     if (!user || user.role !== 'admin') {
       return res.status(403).json({ message: 'Access denied. Admin only.' });
     }
     
-    // Clear the cache
     statsCache.invalidate('admin_stats');
     
     res.json({ 

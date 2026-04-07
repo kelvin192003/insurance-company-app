@@ -7,7 +7,7 @@ import { createNotification } from './notificationController';
 
 export const register = async (req: Request, res: Response) => {
   try {
-    const { email, password, full_name } = req.body;
+    const { email, password, full_name, phone } = req.body;
     
     // Validate input
     if (!email || !password || !full_name) {
@@ -15,34 +15,37 @@ export const register = async (req: Request, res: Response) => {
     }
     
     // Check if user exists
-    const [existing] = await pool.execute(
-      'SELECT id FROM users WHERE email = ?',
+    const existing = await pool.query(
+      'SELECT id FROM users WHERE email = $1',
       [email]
     );
     
-    if ((existing as any[]).length > 0) {
+    if (existing.rows.length > 0) {
       return res.status(400).json({ message: 'Email already registered' });
     }
     
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 10);
     
-    // Create user
-    const [result] = await pool.execute(
-      'INSERT INTO users (email, password_hash, full_name, role) VALUES (?, ?, ?, ?)',
-      [email, hashedPassword, full_name, 'user']
+    // Create user - include phone number
+    const result = await pool.query(
+      `INSERT INTO users (email, password_hash, full_name, phone, role) 
+       VALUES ($1, $2, $3, $4, $5) 
+       RETURNING id, email, full_name, phone, role`,
+      [email, hashedPassword, full_name, phone || null, 'user']
     );
     
-    const userId = (result as any).insertId;
+    const user = result.rows[0];
+    const userId = user.id;
     
     // ========== CREATE NOTIFICATIONS FOR NEW USER ==========
     
     // 1. Notify all admin users about new registration
-    const [admins] = await pool.execute(
-      'SELECT id FROM users WHERE role = "admin"'
+    const admins = await pool.query(
+      `SELECT id FROM users WHERE role = 'admin'`
     );
     
-    for (const admin of admins as any[]) {
+    for (const admin of admins.rows) {
       await createNotification(
         admin.id,
         'New User Registered',
@@ -53,6 +56,7 @@ export const register = async (req: Request, res: Response) => {
           userId: userId, 
           userName: full_name,
           userEmail: email,
+          userPhone: phone,
           registeredAt: new Date().toISOString()
         },
         'new_user'
@@ -75,12 +79,13 @@ export const register = async (req: Request, res: Response) => {
     
     console.log(`✅ Notifications created for new user: ${full_name} (ID: ${userId})`);
     
-    // Generate token with role
+    // Generate token with user info
     const token = jwt.sign(
       { 
         id: userId, 
         email, 
         full_name, 
+        phone: phone || null,
         role: 'user' 
       },
       process.env.JWT_SECRET || 'secret',
@@ -90,7 +95,13 @@ export const register = async (req: Request, res: Response) => {
     res.status(201).json({
       message: 'Registration successful',
       token,
-      user: { id: userId, email, full_name, role: 'user' }
+      user: { 
+        id: userId, 
+        email, 
+        full_name, 
+        phone: phone || null,
+        role: 'user' 
+      }
     });
   } catch (error) {
     console.error('Registration error:', error);
@@ -102,48 +113,49 @@ export const login = async (req: Request, res: Response) => {
   try {
     const { email, password } = req.body;
     
-    // Validate input
-    if (!email || !password) {
-      return res.status(400).json({ message: 'Email and password are required' });
-    }
+    console.log('=== LOGIN ATTEMPT ===');
+    console.log('Email:', email);
+    console.log('Password entered:', password);
     
-    // Get user
-    const [users] = await pool.execute(
-      'SELECT id, email, full_name, password_hash, role FROM users WHERE email = ?',
+    const users = await pool.query(
+      'SELECT id, email, full_name, password_hash, role FROM users WHERE email = $1',
       [email]
     );
     
-    const user = (users as any[])[0];
+    console.log('User found:', users.rows.length > 0);
     
-    if (!user) {
+    if (users.rows.length === 0) {
       return res.status(401).json({ message: 'Invalid credentials' });
     }
     
-    // Verify password
+    const user = users.rows[0];
+    console.log('Stored hash:', user.password_hash);
+    
     const isValid = await bcrypt.compare(password, user.password_hash);
+    console.log('Password match result:', isValid);
     
     if (!isValid) {
       return res.status(401).json({ message: 'Invalid credentials' });
     }
     
-    // Generate token with ALL user information INCLUDING role
+    // Update last login
+    await pool.query(
+      'UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE id = $1',
+      [user.id]
+    );
+    
     const token = jwt.sign(
       { 
         id: user.id, 
         email: user.email, 
         full_name: user.full_name, 
-        role: user.role  // CRITICAL: Make sure role is included
+        role: user.role 
       },
       process.env.JWT_SECRET || 'secret',
       { expiresIn: '7d' }
     );
     
-    console.log('✅ Login successful - Token created for user:', {
-      id: user.id,
-      email: user.email,
-      full_name: user.full_name,
-      role: user.role
-    });
+    console.log('Login successful for:', email);
     
     res.json({
       message: 'Login successful',
@@ -169,18 +181,26 @@ export const getMe = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ message: 'User not authenticated' });
     }
     
-    const [users] = await pool.execute(
-      'SELECT id, email, full_name, role FROM users WHERE id = ?',
+    const users = await pool.query(
+      'SELECT id, email, full_name, phone, role FROM users WHERE id = $1',
       [userId]
     );
     
-    const user = (users as any[])[0];
+    const user = users.rows[0];
     
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
     
-    res.json({ user });
+    res.json({ 
+      user: {
+        id: user.id,
+        email: user.email,
+        full_name: user.full_name,
+        phone: user.phone,
+        role: user.role
+      }
+    });
   } catch (error) {
     console.error('Get user error:', error);
     res.status(500).json({ message: 'Server error' });

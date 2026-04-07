@@ -11,7 +11,19 @@ export const getAuthToken = () => {
 
 export const removeAuthToken = () => {
   localStorage.removeItem('token');
+  // Only remove sessionStorage for the current tab
+  sessionStorage.removeItem('currentUser');
+  // Also try to remove from localStorage if exists (cleanup)
   localStorage.removeItem('currentUser');
+};
+
+// Get current user from sessionStorage (tab-specific)
+export const getCurrentUser = () => {
+  const user = sessionStorage.getItem('currentUser');
+  if (user) {
+    return JSON.parse(user);
+  }
+  return null;
 };
 
 // Helper to get headers with token (ALWAYS includes token)
@@ -44,7 +56,7 @@ const getAuthHeadersForFormData = () => {
 // API calls
 export const api = {
   // Auth
-  register: async (data: { email: string; password: string; full_name: string }) => {
+  register: async (data: { email: string; password: string; full_name: string; phone?: string }) => {
     const response = await fetch(`${API_URL}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -419,67 +431,64 @@ export const api = {
     return response.json();
   },
 
+  // Notifications
+  getNotifications: async () => {
+    const token = getAuthToken();
+    if (!token) return { notifications: [] };
+    
+    const response = await fetch(`${API_URL}/notifications`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    return response.json();
+  },
 
-// Add this inside your api object, preferably after the admin section
-// Notifications
-getNotifications: async () => {
-  const token = getAuthToken();
-  if (!token) return { notifications: [] };
-  
-  const response = await fetch(`${API_URL}/notifications`, {
-    headers: { 'Authorization': `Bearer ${token}` },
-  });
-  return response.json();
-},
+  getUnreadNotificationsCount: async () => {
+    const token = getAuthToken();
+    if (!token) return { count: 0 };
+    
+    const response = await fetch(`${API_URL}/notifications/unread/count`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    return response.json();
+  },
 
-getUnreadNotificationsCount: async () => {
-  const token = getAuthToken();
-  if (!token) return { count: 0 };
-  
-  const response = await fetch(`${API_URL}/notifications/unread/count`, {
-    headers: { 'Authorization': `Bearer ${token}` },
-  });
-  return response.json();
-},
+  markNotificationAsRead: async (notificationId: string) => {
+    const response = await fetch(`${API_URL}/notifications/${notificationId}/read`, {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+    });
+    return response.json();
+  },
 
-markNotificationAsRead: async (notificationId: string) => {
-  const response = await fetch(`${API_URL}/notifications/${notificationId}/read`, {
-    method: 'PATCH',
-    headers: getAuthHeaders(),
-  });
-  return response.json();
-},
+  markAllNotificationsAsRead: async () => {
+    const response = await fetch(`${API_URL}/notifications/mark-all-read`, {
+      method: 'PATCH',
+      headers: getAuthHeaders(),
+    });
+    return response.json();
+  },
 
-markAllNotificationsAsRead: async () => {
-  const response = await fetch(`${API_URL}/notifications/mark-all-read`, {
-    method: 'PATCH',
-    headers: getAuthHeaders(),
-  });
-  return response.json();
-},
+  deleteNotification: async (notificationId: string) => {
+    const response = await fetch(`${API_URL}/notifications/${notificationId}`, {
+      method: 'DELETE',
+      headers: getAuthHeaders(),
+    });
+    return response.json();
+  },
 
-deleteNotification: async (notificationId: string) => {
-  const response = await fetch(`${API_URL}/notifications/${notificationId}`, {
-    method: 'DELETE',
-    headers: getAuthHeaders(),
-  });
-  return response.json();
-},
-
-// For admin to create notifications
-createNotification: async (data: {
-  title: string;
-  message: string;
-  type: 'info' | 'success' | 'warning' | 'error';
-  userId?: number;
-  link?: string;
-}) => {
-  const response = await fetch(`${API_URL}/notifications`, {
-    method: 'POST',
-    headers: getAuthHeaders(),
-    body: JSON.stringify(data),
-  });
-  return response.json();
-},
-
+  // For admin to create notifications
+  createNotification: async (data: {
+    title: string;
+    message: string;
+    type: 'info' | 'success' | 'warning' | 'error';
+    userId?: number;
+    link?: string;
+  }) => {
+    const response = await fetch(`${API_URL}/notifications`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data),
+    });
+    return response.json();
+  },
 };

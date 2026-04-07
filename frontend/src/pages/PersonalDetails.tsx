@@ -132,7 +132,7 @@ const personalDetailsSchema = z.object({
 type PersonalDetailsForm = z.infer<typeof personalDetailsSchema>;
 
 // Input Component
-const Input = ({ label, name, register, error, placeholder, type = "text", required = false }: any) => (
+const Input = ({ label, name, register, error, placeholder, type = "text", required = false, disabled = false }: any) => (
   <div>
     <label className="form-label text-sm">
       {label}
@@ -141,7 +141,8 @@ const Input = ({ label, name, register, error, placeholder, type = "text", requi
     <input
       type={type}
       {...register(name)}
-      className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-500 ${
+      disabled={disabled}
+      className={`w-full px-4 py-2 text-sm border rounded-lg ${disabled ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-500 ${
         error ? 'border-red-500' : 'border-gray-300'
       }`}
       placeholder={placeholder}
@@ -159,7 +160,8 @@ const FileUpload = ({
   onRemove, 
   required = false, 
   accept = "image/jpeg,image/png,image/jpg",
-  showPreview = true 
+  showPreview = true,
+  disabled = false
 }: any) => {
   const [localFileName, setLocalFileName] = useState<string | null>(fileName || null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -186,6 +188,7 @@ const FileUpload = ({
   }, [fileName, filePath, isImage, showPreview]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (disabled) return;
     const file = e.target.files?.[0];
     if (file) {
       setLocalFileName(file.name);
@@ -206,6 +209,7 @@ const FileUpload = ({
   };
 
   const removeFile = () => {
+    if (disabled) return;
     setLocalFileName(null);
     setPreviewUrl(null);
     setFileSize(null);
@@ -253,20 +257,29 @@ const FileUpload = ({
           {required && <span className="text-red-500 ml-1">*</span>}
         </label>
         
-        <div className="border-2 border-dashed border-gray-300 rounded-lg p-3 hover:border-purple-500 transition-colors">
+        <div className={`border-2 border-dashed border-gray-300 rounded-lg p-3 ${!disabled ? 'hover:border-purple-500' : 'opacity-50'} transition-colors`}>
           <input
             ref={fileInputRef}
             type="file"
             accept={accept}
             onChange={handleFileChange}
+            disabled={disabled}
             className="hidden"
             id={`file-${label.replace(/\s/g, '')}`}
           />
-          <label htmlFor={`file-${label.replace(/\s/g, '')}`} className="flex flex-col items-center cursor-pointer">
-            <Upload className="w-6 h-6 text-gray-400 mb-1" />
-            <span className="text-xs text-gray-600">Click to upload or drag and drop</span>
-            <span className="text-xs text-gray-400 mt-1">{accept.replace(/image\//g, '').toUpperCase()} (Max 5MB)</span>
-          </label>
+          {!disabled && (
+            <label htmlFor={`file-${label.replace(/\s/g, '')}`} className="flex flex-col items-center cursor-pointer">
+              <Upload className="w-6 h-6 text-gray-400 mb-1" />
+              <span className="text-xs text-gray-600">Click to upload or drag and drop</span>
+              <span className="text-xs text-gray-400 mt-1">{accept.replace(/image\//g, '').toUpperCase()} (Max 5MB)</span>
+            </label>
+          )}
+          {disabled && (
+            <div className="flex flex-col items-center">
+              <Upload className="w-6 h-6 text-gray-400 mb-1" />
+              <span className="text-xs text-gray-500">Upload disabled - Application locked</span>
+            </div>
+          )}
         </div>
         
         {localFileName && (
@@ -317,14 +330,16 @@ const FileUpload = ({
                     </button>
                   </>
                 )}
-                <button
-                  type="button"
-                  onClick={removeFile}
-                  className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                  title="Remove"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                {!disabled && (
+                  <button
+                    type="button"
+                    onClick={removeFile}
+                    className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                    title="Remove"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -360,7 +375,7 @@ const FileUpload = ({
   );
 };
 
-const Textarea = ({ label, name, register, error, placeholder, required = false, rows = 3 }: any) => (
+const Textarea = ({ label, name, register, error, placeholder, required = false, rows = 3, disabled = false }: any) => (
   <div>
     <label className="form-label text-sm">
       {label}
@@ -369,7 +384,8 @@ const Textarea = ({ label, name, register, error, placeholder, required = false,
     <textarea
       {...register(name)}
       rows={rows}
-      className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-500 ${
+      disabled={disabled}
+      className={`w-full px-4 py-2 text-sm border rounded-lg ${disabled ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-500 ${
         error ? 'border-red-500' : 'border-gray-300'
       }`}
       placeholder={placeholder}
@@ -378,11 +394,12 @@ const Textarea = ({ label, name, register, error, placeholder, required = false,
   </div>
 );
 
-const AutocompleteInput = ({ value, onChange, options, placeholder, label, error, required = false }: any) => {
+const AutocompleteInput = ({ value, onChange, options, placeholder, label, error, required = false, disabled = false }: any) => {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [filteredOptions, setFilteredOptions] = useState<string[]>([]);
   
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (disabled) return;
     const inputValue = e.target.value;
     onChange(inputValue);
     if (inputValue.length > 0) {
@@ -399,11 +416,12 @@ const AutocompleteInput = ({ value, onChange, options, placeholder, label, error
         <input
           value={value || ''}
           onChange={handleInputChange}
+          disabled={disabled}
           placeholder={placeholder}
-          className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-500 ${error ? 'border-red-500' : 'border-gray-300'}`}
+          className={`w-full px-4 py-2 text-sm border rounded-lg ${disabled ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-500 ${error ? 'border-red-500' : 'border-gray-300'}`}
           onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
         />
-        {showSuggestions && filteredOptions.length > 0 && (
+        {showSuggestions && filteredOptions.length > 0 && !disabled && (
           <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-48 overflow-y-auto">
             {filteredOptions.map((option, idx) => (
               <div key={idx} className="px-4 py-2 hover:bg-gray-100 cursor-pointer text-sm" onClick={() => { onChange(option); setShowSuggestions(false); }}>
@@ -418,13 +436,13 @@ const AutocompleteInput = ({ value, onChange, options, placeholder, label, error
   );
 };
 
-const RadioGroup = ({ label, name, options, register, error, required = false }: any) => (
+const RadioGroup = ({ label, name, options, register, error, required = false, disabled = false }: any) => (
   <div>
     <label className="form-label text-sm">{label}{required && <span className="text-red-500 ml-1">*</span>}</label>
     <div className="flex flex-wrap gap-4 mt-1">
       {options.map((opt: any) => (
-        <label key={opt.value} className="flex items-center gap-2">
-          <input type="radio" value={opt.value} {...register(name)} />
+        <label key={opt.value} className={`flex items-center gap-2 ${disabled ? 'opacity-50' : ''}`}>
+          <input type="radio" value={opt.value} {...register(name)} disabled={disabled} />
           <span className="text-sm">{opt.label}</span>
         </label>
       ))}
@@ -433,16 +451,20 @@ const RadioGroup = ({ label, name, options, register, error, required = false }:
   </div>
 );
 
-const ChildInput = ({ value, onChange, onRemove }: any) => (
+const ChildInput = ({ value, onChange, onRemove, disabled = false }: any) => (
   <div className="grid grid-cols-2 gap-3 items-start">
     <div>
       <input type="text" placeholder="Child's name" value={value.name} onChange={(e) => onChange({ ...value, name: e.target.value })}
-        className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg bg-gray-50 focus:outline-none focus:border-purple-500" />
+        disabled={disabled}
+        className={`w-full px-3 py-2 text-sm border border-gray-300 rounded-lg ${disabled ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-500`} />
     </div>
     <div className="flex gap-2">
       <input type="number" placeholder="Age (years)" value={value.age} onChange={(e) => onChange({ ...value, age: parseInt(e.target.value) || 0 })}
-        className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg bg-gray-50 focus:outline-none focus:border-purple-500" />
-      <button type="button" onClick={onRemove} className="text-red-500 hover:text-red-700 px-2 text-sm">Remove</button>
+        disabled={disabled}
+        className={`flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg ${disabled ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-500`} />
+      {!disabled && (
+        <button type="button" onClick={onRemove} className="text-red-500 hover:text-red-700 px-2 text-sm">Remove</button>
+      )}
     </div>
   </div>
 );
@@ -456,6 +478,11 @@ const PersonalDetails: React.FC = () => {
   const [travelAnnexureName, setTravelAnnexureName] = useState<string>('');
   const [travelAnnexurePath, setTravelAnnexurePath] = useState<string>('');
   const navigate = useNavigate();
+  
+  // Status-based editing states
+  const [canEdit, setCanEdit] = useState(true);
+  const [applicationStatus, setApplicationStatus] = useState<string>('draft');
+  const [statusMessage, setStatusMessage] = useState<string>('');
 
   const { register, handleSubmit, watch, setValue, control, formState: { errors, isSubmitting } } = useForm<PersonalDetailsForm>({
     resolver: zodResolver(personalDetailsSchema),
@@ -464,6 +491,35 @@ const PersonalDetails: React.FC = () => {
       is_former_spouse: 'no', children_with_current: [], children_with_former: [],
     }
   });
+  
+  // Check application status for edit permissions
+  useEffect(() => {
+    const checkEditPermission = async () => {
+      try {
+        const status = await api.getApplicationStatus();
+        setApplicationStatus(status.status);
+        
+        // Can edit only if: draft, submitted, or pending
+        const editable = ['draft', 'submitted', 'pending'].includes(status.status);
+        setCanEdit(editable);
+        
+        if (status.status === 'under_review') {
+          setStatusMessage('⏳ Your application is under review. You cannot make changes at this time.');
+        } else if (status.status === 'approved') {
+          setStatusMessage('✅ Your application has been approved. No further changes are allowed.');
+        } else if (status.status === 'rejected') {
+          setStatusMessage('❌ Your application was rejected. Please contact support.');
+        } else if (status.status === 'pending') {
+          setStatusMessage('📝 Additional information requested. Please update the required fields.');
+        } else if (status.status === 'submitted') {
+          setStatusMessage('✓ Your application has been submitted. You can still make changes until review begins.');
+        }
+      } catch (error) {
+        console.error('Error checking application status:', error);
+      }
+    };
+    checkEditPermission();
+  }, []);
   
   useEffect(() => {
     const loadSavedData = async () => {
@@ -560,6 +616,11 @@ const PersonalDetails: React.FC = () => {
   };
   
   const onSubmit = async (data: PersonalDetailsForm) => {
+    if (!canEdit) {
+      alert('You cannot edit this form because your application is ' + applicationStatus);
+      return;
+    }
+    
     try {
       const formData = new FormData();
       formData.append('data', JSON.stringify(data));
@@ -594,6 +655,19 @@ const PersonalDetails: React.FC = () => {
           <p className="text-gray-600 mt-1">All fields marked with <span className="text-red-500">*</span> are required</p>
         </div>
         
+        {/* Status Banner */}
+        {statusMessage && (
+          <div className={`mb-4 p-3 rounded-lg ${
+            applicationStatus === 'under_review' ? 'bg-yellow-50 border border-yellow-200 text-yellow-800' :
+            applicationStatus === 'approved' ? 'bg-green-50 border border-green-200 text-green-800' :
+            applicationStatus === 'rejected' ? 'bg-red-50 border border-red-200 text-red-800' :
+            applicationStatus === 'pending' ? 'bg-orange-50 border border-orange-200 text-orange-800' :
+            'bg-blue-50 border border-blue-200 text-blue-800'
+          }`}>
+            <p className="text-sm">{statusMessage}</p>
+          </div>
+        )}
+        
         <div className="flex border-b mb-6">
           <button type="button" onClick={() => setActiveTab('personal')} className={`px-6 py-3 font-medium transition-colors ${activeTab === 'personal' ? 'text-purple-700 border-b-2 border-purple-700' : 'text-gray-500 hover:text-gray-700'}`}>1. Personal Information</button>
           <button type="button" onClick={() => setActiveTab('parent')} className={`px-6 py-3 font-medium transition-colors ${activeTab === 'parent' ? 'text-purple-700 border-b-2 border-purple-700' : 'text-gray-500 hover:text-gray-700'}`}>2. Parentage</button>
@@ -603,31 +677,31 @@ const PersonalDetails: React.FC = () => {
         <form onSubmit={handleSubmit(onSubmit)}>
           {activeTab === 'personal' && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <Input label="Surname" name="surname" register={register} error={errors.surname} placeholder="Mensah" required />
-              <Input label="First Name" name="first_name" register={register} error={errors.first_name} placeholder="John" required />
-              <Input label="Middle Name" name="middle_name" register={register} error={errors.middle_name} placeholder="Kofi" />
-              <RadioGroup label="Have you had a previous name?" name="has_previous_name" register={register} error={errors.has_previous_name} options={[{value:'yes',label:'Yes'},{value:'no',label:'No'}]} required />
+              <Input label="Surname" name="surname" register={register} error={errors.surname} placeholder="Ntori" required disabled={!canEdit} />
+              <Input label="First Name" name="first_name" register={register} error={errors.first_name} placeholder="Kelvin" required disabled={!canEdit} />
+              <Input label="Middle Name" name="middle_name" register={register} error={errors.middle_name} placeholder="Jones" disabled={!canEdit} />
+              <RadioGroup label="Have you had a previous name?" name="has_previous_name" register={register} error={errors.has_previous_name} options={[{value:'yes',label:'Yes'},{value:'no',label:'No'}]} required disabled={!canEdit} />
               {hasPreviousName === 'yes' && (<>
-                <Input label="Previous Names" name="previous_names" register={register} error={errors.previous_names} placeholder="Adjei, Osei" required />
-                <Input label="Reason for Name Change" name="reason_for_name_change" register={register} error={errors.reason_for_name_change} placeholder="Marriage, Correction" required />
+                <Input label="Previous Names" name="previous_names" register={register} error={errors.previous_names} placeholder="Adjei, Osei" required disabled={!canEdit} />
+                <Input label="Reason for Name Change" name="reason_for_name_change" register={register} error={errors.reason_for_name_change} placeholder="Marriage, Correction" required disabled={!canEdit} />
               </>)}
-              <Input label="Date of Birth" name="date_of_birth" register={register} error={errors.date_of_birth} type="date" required />
-              <Input label="Place of Birth" name="place_of_birth" register={register} error={errors.place_of_birth} placeholder="Accra, Ghana" required />
-              <Input label="Hometown" name="hometown" register={register} error={errors.hometown} placeholder="Kumasi" required />
-              <AutocompleteInput label="Nationality" name="nationality" value={watch('nationality') || ''} onChange={(val: string) => setValue('nationality', val)} options={uniqueNationalities} placeholder="e.g., Ghanaian" error={errors.nationality} required />
-              <AutocompleteInput label="Previous Nationality" name="previous_nationality" value={watch('previous_nationality') || ''} onChange={(val: string) => setValue('previous_nationality', val)} options={uniqueNationalities} placeholder="e.g., Nigerian" />
+              <Input label="Date of Birth" name="date_of_birth" register={register} error={errors.date_of_birth} type="date" required disabled={!canEdit} />
+              <Input label="Place of Birth" name="place_of_birth" register={register} error={errors.place_of_birth} placeholder="Accra, Ghana" required disabled={!canEdit} />
+              <Input label="Hometown" name="hometown" register={register} error={errors.hometown} placeholder="Kumasi" required disabled={!canEdit} />
+              <AutocompleteInput label="Nationality" name="nationality" value={watch('nationality') || ''} onChange={(val: string) => setValue('nationality', val)} options={uniqueNationalities} placeholder="e.g., Ghanaian" error={errors.nationality} required disabled={!canEdit} />
+              <AutocompleteInput label="Previous Nationality" name="previous_nationality" value={watch('previous_nationality') || ''} onChange={(val: string) => setValue('previous_nationality', val)} options={uniqueNationalities} placeholder="e.g., Nigerian" disabled={!canEdit} />
               <div><label className="form-label text-sm">ID Type <span className="text-red-500">*</span></label>
-                <select {...register('id_type')} className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-500 ${errors.id_type ? 'border-red-500' : 'border-gray-300'}`}>
+                <select {...register('id_type')} disabled={!canEdit} className={`w-full px-4 py-2 text-sm border rounded-lg ${!canEdit ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-500 ${errors.id_type ? 'border-red-500' : 'border-gray-300'}`}>
                   <option value="">Select ID Type</option>{idTypes.map(type => <option key={type.value} value={type.value}>{type.label}</option>)}
                 </select>{errors.id_type && <p className="text-red-500 text-xs mt-1">{errors.id_type.message}</p>}
               </div>
-              <Input label={getIdFieldLabel()} name="id_number" register={register} error={errors.id_number} placeholder={getIdFieldPlaceholder()} required />
-              <Input label="Place of Issue" name="id_issue_place" register={register} error={errors.id_issue_place} placeholder="Accra, Ghana" required />
-              <Input label="Date of Issue" name="id_issue_date" register={register} error={errors.id_issue_date} type="date" required />
-              <Input label="Expiry Date" name="id_expiry_date" register={register} error={errors.id_expiry_date} type="date" required />
-              <Input label="Travel History (include dates) " name="travel_history" register={register} error={errors.travel_history} placeholder="2020: USA, 2021: UK, 2022: Canada" />
-              <Input label="Occupation" name="occupation" register={register} error={errors.occupation} placeholder="Insurance Broker" required />
-              <div className="md:col-span-2"><Textarea label="List all professional, social, political parties, charitable organization to which you belong(ed) or contribute(ed) or with which you work (have worked) " name="organizations" register={register} error={errors.organizations} placeholder="Ghana Insurance Association, Rotary Club, National Democratic Congress " rows={3} /></div>
+              <Input label={getIdFieldLabel()} name="id_number" register={register} error={errors.id_number} placeholder={getIdFieldPlaceholder()} required disabled={!canEdit} />
+              <Input label="Place of Issue" name="id_issue_place" register={register} error={errors.id_issue_place} placeholder="Accra, Ghana" required disabled={!canEdit} />
+              <Input label="Date of Issue" name="id_issue_date" register={register} error={errors.id_issue_date} type="date" required disabled={!canEdit} />
+              <Input label="Expiry Date" name="id_expiry_date" register={register} error={errors.id_expiry_date} type="date" required disabled={!canEdit} />
+              <Input label="Travel History (include dates) " name="travel_history" register={register} error={errors.travel_history} placeholder="2020: USA, 2021: UK, 2022: Canada" disabled={!canEdit} />
+              <Input label="Occupation" name="occupation" register={register} error={errors.occupation} placeholder="Insurance Broker" required disabled={!canEdit} />
+              <div className="md:col-span-2"><Textarea label="List all professional, social, political parties, charitable organization to which you belong(ed) or contribute(ed) or with which you work (have worked) " name="organizations" register={register} error={errors.organizations} placeholder="Ghana Insurance Association, Rotary Club, National Democratic Congress " rows={3} disabled={!canEdit} /></div>
               <div className="md:col-span-2 mt-2"><h3 className="text-md font-medium text-gray-700 mb-3">Document Uploads</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   <FileUpload 
@@ -639,6 +713,7 @@ const PersonalDetails: React.FC = () => {
                     required={true}
                     accept="image/jpeg,image/png,image/jpg"
                     showPreview={true}
+                    disabled={!canEdit}
                   />
                   <FileUpload 
                     label="Travel History Annexure (if any)" 
@@ -649,6 +724,7 @@ const PersonalDetails: React.FC = () => {
                     required={false}
                     accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
                     showPreview={true}
+                    disabled={!canEdit}
                   />
                 </div>
               </div>
@@ -660,35 +736,35 @@ const PersonalDetails: React.FC = () => {
               <div className="border rounded-lg p-5">
                 <h3 className="text-lg font-semibold text-purple-900 mb-4">Father's Information</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <Input label="Surname" name="father_surname" register={register} error={errors.father_surname} placeholder="Mensah" required />
-                  <Input label="First Name" name="father_first_name" register={register} error={errors.father_first_name} placeholder="Kwame" required />
-                  <Input label="Middle Name" name="father_middle_name" register={register} error={errors.father_middle_name} placeholder="Kofi" />
-                  <Input label="Hometown" name="father_hometown" register={register} error={errors.father_hometown} placeholder="Kumasi" required />
-                  <Input label="Date of Birth" name="father_date_of_birth" register={register} error={errors.father_date_of_birth} type="date" required />
-                  <Input label="Place of Birth" name="father_place_of_birth" register={register} error={errors.father_place_of_birth} placeholder="Accra, Ghana" required />
-                  <AutocompleteInput label="Nationality" name="father_nationality" value={watch('father_nationality') || ''} onChange={(val: string) => setValue('father_nationality', val)} options={uniqueNationalities} placeholder="e.g., Ghanaian" error={errors.father_nationality} required />
-                  <Input label="Occupation" name="father_occupation" register={register} error={errors.father_occupation} placeholder="Farmer" required />
-                  <Input label="Residential Address" name="father_residential_address" register={register} error={errors.father_residential_address} placeholder="House No. 123, Spintex Road, Accra" required />
-                  <Input label="Business Address (if any)" name="father_business_address" register={register} error={errors.father_business_address} placeholder="Shop No. 45, Makola Market" />
-                  <RadioGroup label="Is father deceased?" name="father_is_deceased" register={register} error={errors.father_is_deceased} options={[{value:'yes',label:'Yes'},{value:'no',label:'No'}]} required />
-                  {fatherIsDeceased === 'yes' && <Input label="Date of Death" name="father_date_of_death" register={register} error={errors.father_date_of_death} type="date" required />}
+                  <Input label="Surname" name="father_surname" register={register} error={errors.father_surname} placeholder="Mensah" required disabled={!canEdit} />
+                  <Input label="First Name" name="father_first_name" register={register} error={errors.father_first_name} placeholder="Kwame" required disabled={!canEdit} />
+                  <Input label="Middle Name" name="father_middle_name" register={register} error={errors.father_middle_name} placeholder="Kofi" disabled={!canEdit} />
+                  <Input label="Hometown" name="father_hometown" register={register} error={errors.father_hometown} placeholder="Kumasi" required disabled={!canEdit} />
+                  <Input label="Date of Birth" name="father_date_of_birth" register={register} error={errors.father_date_of_birth} type="date" required disabled={!canEdit} />
+                  <Input label="Place of Birth" name="father_place_of_birth" register={register} error={errors.father_place_of_birth} placeholder="Accra, Ghana" required disabled={!canEdit} />
+                  <AutocompleteInput label="Nationality" name="father_nationality" value={watch('father_nationality') || ''} onChange={(val: string) => setValue('father_nationality', val)} options={uniqueNationalities} placeholder="e.g., Ghanaian" error={errors.father_nationality} required disabled={!canEdit} />
+                  <Input label="Occupation" name="father_occupation" register={register} error={errors.father_occupation} placeholder="Farmer" required disabled={!canEdit} />
+                  <Input label="Residential Address" name="father_residential_address" register={register} error={errors.father_residential_address} placeholder="House No. 123, Spintex Road, Accra" required disabled={!canEdit} />
+                  <Input label="Business Address (if any)" name="father_business_address" register={register} error={errors.father_business_address} placeholder="Shop No. 45, Makola Market" disabled={!canEdit} />
+                  <RadioGroup label="Is father deceased?" name="father_is_deceased" register={register} error={errors.father_is_deceased} options={[{value:'yes',label:'Yes'},{value:'no',label:'No'}]} required disabled={!canEdit} />
+                  {fatherIsDeceased === 'yes' && <Input label="Date of Death" name="father_date_of_death" register={register} error={errors.father_date_of_death} type="date" required disabled={!canEdit} />}
                 </div>
               </div>
               <div className="border rounded-lg p-5 ">
                 <h3 className="text-lg font-semibold text-purple-900 mb-4">Mother's Information</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <Input label="Surname" name="mother_surname" register={register} error={errors.mother_surname} placeholder="Mensah" required />
-                  <Input label="First Name" name="mother_first_name" register={register} error={errors.mother_first_name} placeholder="Ama" required />
-                  <Input label="Middle Name" name="mother_middle_name" register={register} error={errors.mother_middle_name} placeholder="Serwaa" />
-                  <Input label="Hometown" name="mother_hometown" register={register} error={errors.mother_hometown} placeholder="Kumasi" required />
-                  <Input label="Date of Birth" name="mother_date_of_birth" register={register} error={errors.mother_date_of_birth} type="date" required />
-                  <Input label="Place of Birth" name="mother_place_of_birth" register={register} error={errors.mother_place_of_birth} placeholder="Accra, Ghana" required />
-                  <AutocompleteInput label="Nationality" name="mother_nationality" value={watch('mother_nationality') || ''} onChange={(val: string) => setValue('mother_nationality', val)} options={uniqueNationalities} placeholder="e.g., Ghanaian" error={errors.mother_nationality} required />
-                  <Input label="Occupation" name="mother_occupation" register={register} error={errors.mother_occupation} placeholder="Trader" required />
-                  <Input label="Residential Address" name="mother_residential_address" register={register} error={errors.mother_residential_address} placeholder="House No. 123, Spintex Road, Accra" required />
-                  <Input label="Business Address (if any)" name="mother_business_address" register={register} error={errors.mother_business_address} placeholder="Shop No. 45, Makola Market" />
-                  <RadioGroup label="Is mother deceased?" name="mother_is_deceased" register={register} error={errors.mother_is_deceased} options={[{value:'yes',label:'Yes'},{value:'no',label:'No'}]} required />
-                  {motherIsDeceased === 'yes' && <Input label="Date of Death" name="mother_date_of_death" register={register} error={errors.mother_date_of_death} type="date" required />}
+                  <Input label="Surname" name="mother_surname" register={register} error={errors.mother_surname} placeholder="Mensah" required disabled={!canEdit} />
+                  <Input label="First Name" name="mother_first_name" register={register} error={errors.mother_first_name} placeholder="Ama" required disabled={!canEdit} />
+                  <Input label="Middle Name" name="mother_middle_name" register={register} error={errors.mother_middle_name} placeholder="Serwaa" disabled={!canEdit} />
+                  <Input label="Hometown" name="mother_hometown" register={register} error={errors.mother_hometown} placeholder="Kumasi" required disabled={!canEdit} />
+                  <Input label="Date of Birth" name="mother_date_of_birth" register={register} error={errors.mother_date_of_birth} type="date" required disabled={!canEdit} />
+                  <Input label="Place of Birth" name="mother_place_of_birth" register={register} error={errors.mother_place_of_birth} placeholder="Accra, Ghana" required disabled={!canEdit} />
+                  <AutocompleteInput label="Nationality" name="mother_nationality" value={watch('mother_nationality') || ''} onChange={(val: string) => setValue('mother_nationality', val)} options={uniqueNationalities} placeholder="e.g., Ghanaian" error={errors.mother_nationality} required disabled={!canEdit} />
+                  <Input label="Occupation" name="mother_occupation" register={register} error={errors.mother_occupation} placeholder="Trader" required disabled={!canEdit} />
+                  <Input label="Residential Address" name="mother_residential_address" register={register} error={errors.mother_residential_address} placeholder="House No. 123, Spintex Road, Accra" required disabled={!canEdit} />
+                  <Input label="Business Address (if any)" name="mother_business_address" register={register} error={errors.mother_business_address} placeholder="Shop No. 45, Makola Market" disabled={!canEdit} />
+                  <RadioGroup label="Is mother deceased?" name="mother_is_deceased" register={register} error={errors.mother_is_deceased} options={[{value:'yes',label:'Yes'},{value:'no',label:'No'}]} required disabled={!canEdit} />
+                  {motherIsDeceased === 'yes' && <Input label="Date of Death" name="mother_date_of_death" register={register} error={errors.mother_date_of_death} type="date" required disabled={!canEdit} />}
                 </div>
               </div>
             </div>
@@ -699,41 +775,45 @@ const PersonalDetails: React.FC = () => {
               <RadioGroup label="Marital Status" name="marital_status" register={register} error={errors.marital_status} options={[
                 {value:'single',label:'Single'},{value:'married',label:'Married'},{value:'widowed',label:'Widowed'},
                 {value:'separated',label:'Separated'},{value:'divorced',label:'Divorced'}
-              ]} required />
+              ]} required disabled={!canEdit} />
               {maritalStatus !== 'single' && (<>
                 <RadioGroup label="Type of Marriage" name="marriage_type" register={register} error={errors.marriage_type} options={[
                   {value:'customary',label:'Customary'},{value:'church',label:'Church'},{value:'ordinance',label:'Ordinance'},
                   {value:'islamic',label:'Islamic'},{value:'registration',label:'Registration'}
-                ]} />
+                ]} disabled={!canEdit} />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <Input label="Date of Marriage" name="marriage_date" register={register} error={errors.marriage_date} type="date" required />
-                  <Input label="Place of Marriage" name="marriage_place" register={register} error={errors.marriage_place} placeholder="Accra, Ghana" />
-                  <Input label="Marriage License Number" name="marriage_license_number" register={register} error={errors.marriage_license_number} placeholder="ML-123456" />
-                  <Input label="Name of Key Witness" name="witness_name" register={register} error={errors.witness_name} placeholder="John Doe" />
-                  <Input label="Address of Key Witness" name="witness_address" register={register} error={errors.witness_address} placeholder="House No. 45, Osu, Accra" />
+                  <Input label="Date of Marriage" name="marriage_date" register={register} error={errors.marriage_date} type="date" required disabled={!canEdit} />
+                  <Input label="Place of Marriage" name="marriage_place" register={register} error={errors.marriage_place} placeholder="Accra, Ghana" disabled={!canEdit} />
+                  <Input label="Marriage License Number" name="marriage_license_number" register={register} error={errors.marriage_license_number} placeholder="ML-123456" disabled={!canEdit} />
+                  <Input label="Name of Key Witness" name="witness_name" register={register} error={errors.witness_name} placeholder="John Doe" disabled={!canEdit} />
+                  <Input label="Address of Key Witness" name="witness_address" register={register} error={errors.witness_address} placeholder="House No. 45, Osu, Accra" disabled={!canEdit} />
                 </div>
                 <div className="border-t pt-5"><h3 className="text-lg font-semibold text-purple-900 mb-4">Spouse/Partner Details</h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                    <Input label="Full Name" name="spouse_full_name" register={register} error={errors.spouse_full_name} placeholder="Abena Mensah" required />
-                    <Input label="Date of Birth" name="spouse_date_of_birth" register={register} error={errors.spouse_date_of_birth} type="date" />
-                    <Input label="Place of Birth" name="spouse_place_of_birth" register={register} error={errors.spouse_place_of_birth} placeholder="Kumasi, Ghana" />
-                    <Input label="Occupation" name="spouse_occupation" register={register} error={errors.spouse_occupation} placeholder="Teacher" />
-                    <Input label="Residential Address" name="spouse_residential_address" register={register} error={errors.spouse_residential_address} placeholder="House No. 123, Spintex Road, Accra" />
-                    <Input label="Business Address" name="spouse_business_address" register={register} error={errors.spouse_business_address} placeholder="Shop No. 45, Makola Market" />
-                    <RadioGroup label="Is this a former spouse?" name="is_former_spouse" register={register} error={errors.is_former_spouse} options={[{value:'yes',label:'Yes'},{value:'no',label:'No'}]} />
+                    <Input label="Full Name" name="spouse_full_name" register={register} error={errors.spouse_full_name} placeholder="Abena Mensah" required disabled={!canEdit} />
+                    <Input label="Date of Birth" name="spouse_date_of_birth" register={register} error={errors.spouse_date_of_birth} type="date" disabled={!canEdit} />
+                    <Input label="Place of Birth" name="spouse_place_of_birth" register={register} error={errors.spouse_place_of_birth} placeholder="Kumasi, Ghana" disabled={!canEdit} />
+                    <Input label="Occupation" name="spouse_occupation" register={register} error={errors.spouse_occupation} placeholder="Teacher" disabled={!canEdit} />
+                    <Input label="Residential Address" name="spouse_residential_address" register={register} error={errors.spouse_residential_address} placeholder="House No. 123, Spintex Road, Accra" disabled={!canEdit} />
+                    <Input label="Business Address" name="spouse_business_address" register={register} error={errors.spouse_business_address} placeholder="Shop No. 45, Makola Market" disabled={!canEdit} />
+                    <RadioGroup label="Is this a former spouse?" name="is_former_spouse" register={register} error={errors.is_former_spouse} options={[{value:'yes',label:'Yes'},{value:'no',label:'No'}]} disabled={!canEdit} />
                   </div>
                 </div>
                 <div className="border-t pt-5"><h3 className="text-lg font-semibold text-purple-900 mb-4">Names and ages of child(ren) with present spouse(s)/partner(s) (whether biological/ adopted) </h3>
                   {currentChildren.map((field, index) => (
-                    <div key={field.id} className="mb-3"><ChildInput value={watch(`children_with_current.${index}`) || { name: '', age: 0 }} onChange={(val: any) => setValue(`children_with_current.${index}`, val)} onRemove={() => removeCurrent(index)} /></div>
+                    <div key={field.id} className="mb-3"><ChildInput value={watch(`children_with_current.${index}`) || { name: '', age: 0 }} onChange={(val: any) => setValue(`children_with_current.${index}`, val)} onRemove={() => removeCurrent(index)} disabled={!canEdit} /></div>
                   ))}
-                  <button type="button" onClick={() => appendCurrent({ name: '', age: 0 })} className="text-purple-600 text-sm hover:text-purple-700">+ Add Child</button>
+                  {canEdit && (
+                    <button type="button" onClick={() => appendCurrent({ name: '', age: 0 })} className="text-purple-600 text-sm hover:text-purple-700">+ Add Child</button>
+                  )}
                 </div>
                 <div className="border-t pt-5"><h3 className="text-lg font-semibold text-purple-900 mb-4">Names and ages of other child(ren) with former spouse(s)/partner(s) (whether biological/adopted)</h3>
                   {formerChildren.map((field, index) => (
-                    <div key={field.id} className="mb-3"><ChildInput value={watch(`children_with_former.${index}`) || { name: '', age: 0 }} onChange={(val: any) => setValue(`children_with_former.${index}`, val)} onRemove={() => removeFormer(index)} /></div>
+                    <div key={field.id} className="mb-3"><ChildInput value={watch(`children_with_former.${index}`) || { name: '', age: 0 }} onChange={(val: any) => setValue(`children_with_former.${index}`, val)} onRemove={() => removeFormer(index)} disabled={!canEdit} /></div>
                   ))}
-                  <button type="button" onClick={() => appendFormer({ name: '', age: 0 })} className="text-purple-600 text-sm hover:text-purple-700">+ Add Child</button>
+                  {canEdit && (
+                    <button type="button" onClick={() => appendFormer({ name: '', age: 0 })} className="text-purple-600 text-sm hover:text-purple-700">+ Add Child</button>
+                  )}
                 </div>
               </>)}
             </div>
@@ -743,7 +823,7 @@ const PersonalDetails: React.FC = () => {
             {activeTab !== 'personal' ? <button type="button" onClick={() => setActiveTab(activeTab === 'parent' ? 'personal' : 'parent')} className="px-6 py-2 border border-gray-300 rounded-lg hover:bg-gray-50">← Back</button> : <div></div>}
             <div className="flex gap-4">
               {activeTab !== 'marital' && <button type="button" onClick={() => setActiveTab(activeTab === 'personal' ? 'parent' : 'marital')} className="bg-purple-600 text-white px-6 py-2 rounded-lg hover:bg-purple-700">Next Section →</button>}
-              {activeTab === 'marital' && <button type="submit" disabled={isSubmitting} className="bg-purple-600 text-white px-6 py-2 rounded-lg hover:bg-purple-700 disabled:opacity-50">{isSubmitting ? 'Saving...' : 'Save & Continue'}</button>}
+              {activeTab === 'marital' && <button type="submit" disabled={isSubmitting || !canEdit} className="bg-purple-600 text-white px-6 py-2 rounded-lg hover:bg-purple-700 disabled:opacity-50">{isSubmitting ? 'Saving...' : 'Save & Continue'}</button>}
             </div>
           </div>
         </form>

@@ -46,8 +46,8 @@ export const initWebSocket = (server: http.Server) => {
     
     socket.on('mark-read', async (notificationId) => {
       try {
-        await pool.execute(
-          'UPDATE notifications SET is_read = TRUE, read_at = NOW() WHERE id = ? AND user_id = ?',
+        await pool.query(
+          'UPDATE notifications SET is_read = TRUE, read_at = NOW() WHERE id = $1 AND user_id = $2',
           [notificationId, socket.data.userId]
         );
         sendUnreadCount(socket.data.userId);
@@ -63,11 +63,11 @@ export const initWebSocket = (server: http.Server) => {
 // Function to send unread count to user
 const sendUnreadCount = async (userId: number) => {
   try {
-    const [result] = await pool.execute(
-      'SELECT COUNT(*) as count FROM notifications WHERE user_id = ? AND is_read = FALSE',
+    const result = await pool.query(
+      'SELECT COUNT(*) as count FROM notifications WHERE user_id = $1 AND is_read = FALSE',
       [userId]
     );
-    const count = (result as any)[0]?.count || 0;
+    const count = parseInt(result.rows[0]?.count) || 0;
     io.to(`user_${userId}`).emit('unread_count', { count });
   } catch (error) {
     console.error('Error sending unread count:', error);

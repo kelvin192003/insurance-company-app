@@ -4,17 +4,11 @@ import Header from '../components/Header';
 import Sidebar from '../components/Sidebar';
 import ProgressBar from '../components/ProgressBar';
 
-// Helper function to get current user (sessionStorage first)
+// Helper function to get current user (ONLY from sessionStorage - tab-specific)
 const getCurrentUser = () => {
   const sessionUser = sessionStorage.getItem('currentUser');
   if (sessionUser) {
     return JSON.parse(sessionUser);
-  }
-  const localUser = localStorage.getItem('currentUser');
-  if (localUser) {
-    const user = JSON.parse(localUser);
-    sessionStorage.setItem('currentUser', JSON.stringify(user));
-    return user;
   }
   return null;
 };
@@ -47,7 +41,7 @@ const MainLayout: React.FC = () => {
       navigate('/admin/dashboard');
       return;
     }
-  }, [navigate]);
+  }, [navigate, location.pathname]);
 
   return (
     <div className="min-h-screen bg-gray-100">

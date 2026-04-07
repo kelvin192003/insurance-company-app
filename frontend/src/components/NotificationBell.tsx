@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Bell, Check, Trash2 } from 'lucide-react';
+import { Bell, Check, Trash2, Settings } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 interface Notification {
   id: string;
@@ -14,14 +15,22 @@ const NotificationBell: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [isLoading, setIsLoading] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const navigate = useNavigate();
+
+  // Get auth token
+  const getAuthToken = () => {
+    return localStorage.getItem('token');
+  };
 
   // Fetch notifications from API
   const fetchNotifications = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) return;
+    const token = getAuthToken();
+    if (!token) return;
 
+    setIsLoading(true);
+    try {
       const response = await fetch('http://localhost:5000/api/notifications', {
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -33,16 +42,26 @@ const NotificationBell: React.FC = () => {
         const notifs = data.notifications || [];
         setNotifications(notifs);
         setUnreadCount(notifs.filter((n: Notification) => !n.isRead).length);
+      } else if (response.status === 401) {
+        // Token expired or invalid
+        console.log('Token expired, redirecting to login');
+        localStorage.removeItem('token');
+        sessionStorage.removeItem('currentUser');
+        navigate('/login');
       }
     } catch (error) {
       console.error('Error fetching notifications:', error);
+    } finally {
+      setIsLoading(false);
     }
   };
 
   // Mark as read
   const markAsRead = async (id: string) => {
+    const token = getAuthToken();
+    if (!token) return;
+
     try {
-      const token = localStorage.getItem('token');
       await fetch(`http://localhost:5000/api/notifications/${id}/read`, {
         method: 'PATCH',
         headers: {
@@ -53,7 +72,7 @@ const NotificationBell: React.FC = () => {
       setNotifications(prev =>
         prev.map(n => n.id === id ? { ...n, isRead: true } : n)
       );
-      setUnreadCount(prev => prev - 1);
+      setUnreadCount(prev => Math.max(0, prev - 1));
     } catch (error) {
       console.error('Error marking as read:', error);
     }
@@ -61,8 +80,10 @@ const NotificationBell: React.FC = () => {
 
   // Mark all as read
   const markAllAsRead = async () => {
+    const token = getAuthToken();
+    if (!token) return;
+
     try {
-      const token = localStorage.getItem('token');
       await fetch('http://localhost:5000/api/notifications/mark-all-read', {
         method: 'PATCH',
         headers: {
@@ -81,8 +102,10 @@ const NotificationBell: React.FC = () => {
 
   // Delete notification
   const deleteNotification = async (id: string) => {
+    const token = getAuthToken();
+    if (!token) return;
+
     try {
-      const token = localStorage.getItem('token');
       const notifToDelete = notifications.find(n => n.id === id);
       await fetch(`http://localhost:5000/api/notifications/${id}`, {
         method: 'DELETE',
@@ -93,7 +116,7 @@ const NotificationBell: React.FC = () => {
       
       setNotifications(prev => prev.filter(n => n.id !== id));
       if (notifToDelete && !notifToDelete.isRead) {
-        setUnreadCount(prev => prev - 1);
+        setUnreadCount(prev => Math.max(0, prev - 1));
       }
     } catch (error) {
       console.error('Error deleting notification:', error);
@@ -130,6 +153,30 @@ const NotificationBell: React.FC = () => {
     }
   };
 
+  const getTypeBgColor = (type: string) => {
+    switch (type) {
+      case 'success': return 'bg-green-50 dark:bg-green-900/20';
+      case 'warning': return 'bg-yellow-50 dark:bg-yellow-900/20';
+      case 'error': return 'bg-red-50 dark:bg-red-900/20';
+      default: return 'bg-blue-50 dark:bg-blue-900/20';
+    }
+  };
+
+  const formatTime = (dateStr: string) => {
+    const date = new Date(dateStr);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMs / 3600000);
+    const diffDays = Math.floor(diffMs / 86400000);
+
+    if (diffMins < 1) return 'Just now';
+    if (diffMins < 60) return `${diffMins} min ago`;
+    if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
+    if (diffDays < 7) return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
+    return date.toLocaleDateString();
+  };
+
   return (
     <div className="relative" ref={dropdownRef}>
       {/* Bell Button */}
@@ -139,7 +186,7 @@ const NotificationBell: React.FC = () => {
       >
         <Bell className="w-5 h-5 text-gray-600 dark:text-gray-400" />
         {unreadCount > 0 && (
-          <span className="absolute top-0 right-0 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white transform translate-x-1/2 -translate-y-1/2 bg-red-600 rounded-full">
+          <span className="absolute top-0 right-0 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-bold leading-none text-white transform translate-x-1/2 -translate-y-1/2 bg-red-600 rounded-full">
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
@@ -165,7 +212,12 @@ const NotificationBell: React.FC = () => {
 
           {/* Notifications List */}
           <div className="max-h-96 overflow-y-auto">
-            {notifications.length === 0 ? (
+            {isLoading && notifications.length === 0 ? (
+              <div className="text-center py-8">
+                <div className="w-8 h-8 border-2 border-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+                <p className="text-gray-500 dark:text-gray-400">Loading...</p>
+              </div>
+            ) : notifications.length === 0 ? (
               <div className="text-center py-8">
                 <Bell className="w-12 h-12 text-gray-400 mx-auto mb-3" />
                 <p className="text-gray-500 dark:text-gray-400">No notifications</p>
@@ -175,7 +227,7 @@ const NotificationBell: React.FC = () => {
                 <div
                   key={notification.id}
                   className={`relative p-4 border-b border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors ${
-                    !notification.isRead ? 'bg-purple-50 dark:bg-purple-900/20' : ''
+                    !notification.isRead ? getTypeBgColor(notification.type) : ''
                   }`}
                 >
                   <div className="flex items-start justify-between">
@@ -193,7 +245,7 @@ const NotificationBell: React.FC = () => {
                         {notification.message}
                       </p>
                       <p className="text-xs text-gray-500 dark:text-gray-400">
-                        {new Date(notification.createdAt).toLocaleString()}
+                        {formatTime(notification.createdAt)}
                       </p>
                     </div>
                     <div className="flex items-center gap-2 ml-3">
@@ -203,10 +255,10 @@ const NotificationBell: React.FC = () => {
                             e.stopPropagation();
                             markAsRead(notification.id);
                           }}
-                          className="p-1 hover:bg-gray-200 dark:hover:bg-gray-600 rounded"
+                          className="p-1.5 hover:bg-gray-200 dark:hover:bg-gray-600 rounded"
                           title="Mark as read"
                         >
-                          <Check className="w-4 h-4 text-green-600" />
+                          <Check className="w-3.5 h-3.5 text-green-600" />
                         </button>
                       )}
                       <button
@@ -214,10 +266,10 @@ const NotificationBell: React.FC = () => {
                           e.stopPropagation();
                           deleteNotification(notification.id);
                         }}
-                        className="p-1 hover:bg-gray-200 dark:hover:bg-gray-600 rounded"
+                        className="p-1.5 hover:bg-gray-200 dark:hover:bg-gray-600 rounded"
                         title="Delete"
                       >
-                        <Trash2 className="w-4 h-4 text-red-600" />
+                        <Trash2 className="w-3.5 h-3.5 text-red-600" />
                       </button>
                     </div>
                   </div>
@@ -227,28 +279,26 @@ const NotificationBell: React.FC = () => {
           </div>
 
           {/* Footer */}
-          <div className="p-3 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50">
+          <div className="p-3 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 flex gap-2">
             <button
-
               onClick={() => {
-                window.location.href = '/admin/notifications';
+                navigate('/admin/notifications');
                 setIsOpen(false);
               }}
-              className="w-full text-center text-sm text-purple-600 hover:text-purple-700 dark:text-purple-400 font-medium"
+              className="flex-1 text-center text-sm text-purple-600 hover:text-purple-700 dark:text-purple-400 font-medium py-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
             >
-              View all notifications
+              View All
             </button>
-
-<button
-      onClick={() => {
-        window.location.href = '/admin/notification-settings';
-        setIsOpen(false);
-      }}
-      className="flex-1 text-center text-sm text-gray-600 hover:text-gray-700 dark:text-gray-400 font-medium"
-    >
-      Settings
-    </button>
-
+            <button
+              onClick={() => {
+                navigate('/admin/notification-settings');
+                setIsOpen(false);
+              }}
+              className="flex items-center justify-center gap-1 flex-1 text-center text-sm text-gray-600 hover:text-gray-700 dark:text-gray-400 font-medium py-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              Settings
+            </button>
           </div>
         </div>
       )}

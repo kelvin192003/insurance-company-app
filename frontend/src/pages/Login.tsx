@@ -20,17 +20,19 @@ const Login: React.FC = () => {
       if (result.token) {
         setAuthToken(result.token);
         
-        // Store token in localStorage (shared across tabs)
+        // Store token in localStorage (shared across tabs for API calls)
         localStorage.setItem('token', result.token);
         
-        // Store user data in sessionStorage (tab-specific)
+        // IMPORTANT: Store user data ONLY in sessionStorage (tab-specific)
+        // This prevents admin and user data from mixing across tabs
         sessionStorage.setItem('currentUser', JSON.stringify(result.user));
         
-        // Also keep in localStorage for backward compatibility and cross-tab detection
-        localStorage.setItem('currentUser', JSON.stringify(result.user));
+        // DO NOT store user data in localStorage - remove if exists
+        localStorage.removeItem('currentUser');
         
         console.log('Login successful:', result.user);
         console.log('User role:', result.user.role);
+        console.log('User stored in sessionStorage (tab-specific)');
         
         // Redirect based on user role
         if (result.user.role === 'admin') {

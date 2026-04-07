@@ -21,6 +21,9 @@ import AdminUsers from './pages/admin/AdminUsers';
 import ProfileSettings from './pages/admin/ProfileSettings';
 import NotificationsPage from './pages/admin/NotificationsPage'; 
 import NotificationSettings from './pages/admin/NotificationSettings';
+import AdminProfile from'./pages/admin/AdminProfile';
+import UserProfile from './pages/UserProfile';
+
 import './index.css';
 
 // Helper function to get current user (sessionStorage first)
@@ -123,6 +126,7 @@ function App() {
           <Route path="/admin/profile" element={<ProfileSettings />} />
           <Route path="/admin/notifications" element={<NotificationsPage />} />
           <Route path="/admin/notification-settings" element={<NotificationSettings />} />
+          <Route path="profile" element={<AdminProfile />} />
         </Route>
         
         {/* User Routes - with MainLayout */}
@@ -141,6 +145,7 @@ function App() {
           <Route path="/police-report" element={<PoliceReport />} />
           <Route path="/declaration" element={<Declaration />} />
           <Route path="/submission" element={<Submission />} />
+          <Route path="/profile" element={<UserProfile />} />
         </Route>
         
         {/* Catch all - redirect to login */}

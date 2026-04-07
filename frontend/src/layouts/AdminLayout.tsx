@@ -40,20 +40,11 @@ const NICLogo: React.FC<{ showText?: boolean; className?: string }> = ({ showTex
   );
 };
 
-// Helper function to get current user (sessionStorage first, then localStorage)
+// Helper function to get current user (ONLY from sessionStorage - tab-specific)
 const getCurrentUser = () => {
-  // Try sessionStorage first (tab-specific)
   const sessionUser = sessionStorage.getItem('currentUser');
   if (sessionUser) {
     return JSON.parse(sessionUser);
-  }
-  // Fallback to localStorage
-  const localUser = localStorage.getItem('currentUser');
-  if (localUser) {
-    const user = JSON.parse(localUser);
-    // Store in sessionStorage for this tab
-    sessionStorage.setItem('currentUser', JSON.stringify(user));
-    return user;
   }
   return null;
 };
@@ -64,23 +55,8 @@ const AdminLayout: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Get current user with tab-specific storage
+  // Get current user from sessionStorage (tab-specific)
   const [user, setUser] = useState(getCurrentUser());
-
-  // Listen for storage changes from other tabs
-  useEffect(() => {
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === 'currentUser') {
-        // Update user when localStorage changes from another tab
-        const updatedUser = getCurrentUser();
-        setUser(updatedUser);
-        console.log('User updated from storage change:', updatedUser);
-      }
-    };
-    
-    window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
-  }, []);
 
   // Check if user is admin - redirect if not
   useEffect(() => {
@@ -104,7 +80,10 @@ const AdminLayout: React.FC = () => {
       navigate('/personal-details', { replace: true });
       return;
     }
-  }, [navigate]);
+    
+    // Update user state
+    setUser(currentUser);
+  }, [navigate, location.pathname]);
 
   const menuItems = [
     { path: '/admin/dashboard', name: 'Dashboard', icon: LayoutDashboard },
@@ -115,7 +94,7 @@ const AdminLayout: React.FC = () => {
 
   const handleLogout = () => {
     removeAuthToken();
-    localStorage.removeItem('currentUser');
+    // Clear both storages for this tab
     sessionStorage.removeItem('currentUser');
     localStorage.removeItem('token');
     navigate('/login');

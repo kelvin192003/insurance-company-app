@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle, FileCheck, AlertCircle } from 'lucide-react';
+import { CheckCircle, FileCheck, AlertTriangle, Clock, XCircle } from 'lucide-react';
 import { api } from '../services/api';
 
 // Validation Schema
@@ -22,8 +22,8 @@ const declarationSchema = z.object({
 
 type DeclarationForm = z.infer<typeof declarationSchema>;
 
-// Input Component
-const Input = ({ label, register, error, placeholder, type = "text", required = false, name }: any) => (
+// Input Component with disabled support
+const Input = ({ label, register, error, placeholder, type = "text", required = false, name, disabled = false }: any) => (
   <div>
     <label className="form-label text-sm">
       {label}
@@ -32,7 +32,8 @@ const Input = ({ label, register, error, placeholder, type = "text", required = 
     <input
       type={type}
       {...register(name)}
-      className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-600 ${
+      disabled={disabled}
+      className={`w-full px-4 py-2 text-sm border rounded-lg ${disabled ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-600 ${
         error ? 'border-red-600' : 'border-gray-300'
       }`}
       placeholder={placeholder}
@@ -41,8 +42,8 @@ const Input = ({ label, register, error, placeholder, type = "text", required = 
   </div>
 );
 
-// Textarea Component
-const Textarea = ({ label, name, register, error, placeholder, required = false, rows = 3 }: any) => (
+// Textarea Component with disabled support
+const Textarea = ({ label, name, register, error, placeholder, required = false, rows = 3, disabled = false }: any) => (
   <div>
     <label className="form-label text-sm">
       {label}
@@ -50,8 +51,9 @@ const Textarea = ({ label, name, register, error, placeholder, required = false,
     </label>
     <textarea
       {...register(name)}
+      disabled={disabled}
       rows={rows}
-      className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-600 ${
+      className={`w-full px-4 py-2 text-sm border rounded-lg ${disabled ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-600 ${
         error ? 'border-red-600' : 'border-gray-300'
       }`}
       placeholder={placeholder}
@@ -65,8 +67,12 @@ const Declaration: React.FC = () => {
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(true);
   const [declarationText, setDeclarationText] = useState('');
-  const [isSubmitted, setIsSubmitted] = useState(false);
-  const [applicationStatus, setApplicationStatus] = useState<string>('');
+  const [applicationStatus, setApplicationStatus] = useState<string>('draft');
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [statusMessage, setStatusMessage] = useState('');
+  
+  // Status-based editing states - Declaration is only editable when status is 'draft'
+  const [canEdit, setCanEdit] = useState(true);
 
   const {
     register,
@@ -90,7 +96,7 @@ const Declaration: React.FC = () => {
 
   const auditorRequired = watch('auditor_required');
 
-  // Load saved data from API
+  // Load saved data from API and check status
   useEffect(() => {
     const loadSavedData = async () => {
       try {
@@ -98,6 +104,25 @@ const Declaration: React.FC = () => {
         const statusResult = await api.getApplicationStatus();
         
         setApplicationStatus(statusResult.status);
+        
+        // Declaration is only editable when status is 'draft'
+        const editable = statusResult.status === 'draft';
+        setCanEdit(editable);
+        
+        // Set status message
+        if (statusResult.status === 'submitted') {
+          setStatusMessage('Your application has been submitted and is pending review.');
+        } else if (statusResult.status === 'under_review') {
+          setStatusMessage('Your application is currently under review by the commission.');
+        } else if (statusResult.status === 'approved') {
+          setStatusMessage('✅ Congratulations! Your application has been approved.');
+        } else if (statusResult.status === 'rejected') {
+          setStatusMessage('❌ Your application was rejected. Please contact support for details.');
+        } else if (statusResult.status === 'pending') {
+          setStatusMessage('Additional information is required. Please check your email.');
+        } else if (statusResult.status === 'draft') {
+          setStatusMessage('✓ Please review your application and submit when ready.');
+        }
         
         if (result.data) {
           const data = result.data;
@@ -109,11 +134,6 @@ const Declaration: React.FC = () => {
           setValue('auditor_identification_number', data.auditor_identification_number || '');
           setValue('auditor_signature', data.auditor_signature || '');
           setValue('declaration_confirmed', false);
-          
-          // Check if already submitted
-          if (data.submitted === 'yes' || statusResult.status !== 'draft') {
-            setIsSubmitted(true);
-          }
         }
         
         setDeclarationText(`I, the undersigned, hereby declare that all the information provided in this application form is true, complete, and accurate to the best of my knowledge. I understand that providing false information may result in the rejection of my application or revocation of any license issued. I agree to notify the National Insurance Commission immediately of any changes to the information provided in this application.`);
@@ -126,22 +146,14 @@ const Declaration: React.FC = () => {
     loadSavedData();
   }, [setValue]);
 
-  // Save data to API
-  const saveToBackend = async (data: any) => {
-    try {
-      await api.saveDeclaration(data);
-    } catch (error) {
-      console.error('Error saving declaration:', error);
-      throw error;
-    }
-  };
-
   const onSubmit = async (data: DeclarationForm) => {
-    // Prevent re-submission if already submitted
-    if (isSubmitted || applicationStatus !== 'draft') {
-      alert('Your application has already been submitted. You cannot submit again.');
+    if (!canEdit) {
+      alert('You cannot submit because your application is already ' + applicationStatus);
       return;
     }
+    
+    // Close modal and submit
+    setShowConfirmModal(false);
     
     try {
       const allData = {
@@ -150,58 +162,90 @@ const Declaration: React.FC = () => {
         submitted: true,
         submitted_at: new Date().toISOString(),
       };
-      await saveToBackend(allData);
       
-      // Update application status to 'submitted'
-      await api.updateApplicationStatus('submitted');
+      // Save declaration - this will also update status to 'submitted' on backend
+      await api.saveDeclaration(allData);
       
-      alert('Application submitted successfully!');
+      alert('✅ Application submitted successfully! You will receive a confirmation email.');
       navigate('/submission');
     } catch (error) {
       console.error('Error submitting application:', error);
-      alert('Error submitting application. Please try again.');
+      alert('Failed to submit application. Please try again.');
     }
+  };
+
+  const handleConfirmSubmit = () => {
+    // Validate checkbox before showing modal
+    const isConfirmed = watch('declaration_confirmed');
+    if (!isConfirmed) {
+      alert('Please confirm the declaration before submitting');
+      return;
+    }
+    setShowConfirmModal(true);
   };
 
   if (isLoading) {
     return (
       <div className="max-w-5xl mx-auto p-4">
         <div className="bg-white rounded-lg shadow-md p-6 text-center">
+          <div className="w-8 h-8 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
           <p className="text-gray-600">Loading...</p>
         </div>
       </div>
     );
   }
 
-  // If already submitted, show a different view
-  if (isSubmitted || (applicationStatus !== 'draft' && applicationStatus !== 'ready')) {
-    const statusMessages = {
-      submitted: 'Your application has been submitted and is awaiting review.',
-      under_review: 'Your application is currently under review by the National Insurance Commission.',
-      approved: 'Congratulations! Your application has been approved.',
-      rejected: 'Your application has been rejected. Please check your email for details.',
-      pending: 'Additional information is required to process your application.'
-    };
-    
-    const message = statusMessages[applicationStatus as keyof typeof statusMessages] || 'Your application has been submitted.';
-    
+  // If already submitted or not in draft, show status page
+  if (applicationStatus !== 'draft') {
     return (
-      <div className="max-w-5xl mx-auto p-4">
-        <div className="bg-white rounded-lg shadow-md p-6">
-          <div className="text-center py-12">
-            <CheckCircle className="w-16 h-16 text-green-500 mx-auto mb-4" />
-            <h1 className="text-2xl font-bold text-gray-800 mb-2">Application Already Submitted</h1>
-            <p className="text-gray-600 mb-4">{message}</p>
-            <div className="bg-gray-50 p-4 rounded-lg inline-block">
-              <p className="text-sm text-gray-500">Status:</p>
-              <p className="text-lg font-semibold capitalize">{applicationStatus.replace('_', ' ')}</p>
+      <div className="max-w-3xl mx-auto p-6">
+        <div className="bg-white rounded-lg shadow-md p-8 text-center">
+          {/* Status Icon */}
+          {applicationStatus === 'submitted' && (
+            <div className="w-20 h-20 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Clock className="w-10 h-10 text-blue-600" />
             </div>
+          )}
+          {applicationStatus === 'under_review' && (
+            <div className="w-20 h-20 bg-yellow-100 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Clock className="w-10 h-10 text-yellow-600" />
+            </div>
+          )}
+          {applicationStatus === 'approved' && (
+            <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+              <CheckCircle className="w-10 h-10 text-green-600" />
+            </div>
+          )}
+          {applicationStatus === 'rejected' && (
+            <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
+              <XCircle className="w-10 h-10 text-red-600" />
+            </div>
+          )}
+
+          <h2 className="text-2xl font-bold text-gray-800 mb-2">
+            {applicationStatus === 'approved' ? 'Application Approved!' : 
+             applicationStatus === 'rejected' ? 'Application Status' :
+             'Application Submitted'}
+          </h2>
+          
+          <p className="text-gray-600 mb-6">{statusMessage}</p>
+
+          <div className="flex gap-4 justify-center">
             <button
               onClick={() => navigate('/submission')}
-              className="mt-6 px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700"
+              className="px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700"
             >
               View Submission
             </button>
+            
+            {applicationStatus === 'rejected' && (
+              <button
+                onClick={() => navigate('/contact-support')}
+                className="px-6 py-2 border border-purple-600 text-purple-600 rounded-lg hover:bg-purple-50"
+              >
+                Contact Support
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -221,12 +265,19 @@ const Declaration: React.FC = () => {
           </p>
         </div>
 
-        {/* Ready to Submit Banner */}
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6 flex items-center gap-3">
-          <CheckCircle className="w-6 h-6 text-blue-600 flex-shrink-0" />
+        {/* Status Banner - Only for draft status */}
+        {statusMessage && (
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
+            <p className="text-sm text-blue-800">{statusMessage}</p>
+          </div>
+        )}
+
+        {/* Ready to Submit Banner - Only when draft */}
+        <div className="bg-green-50 border border-green-200 rounded-lg p-4 mb-6 flex items-center gap-3">
+          <CheckCircle className="w-6 h-6 text-green-600 flex-shrink-0" />
           <div className="flex-1">
-            <h3 className="font-semibold text-blue-800">Ready to Submit</h3>
-            <p className="text-sm text-blue-700">
+            <h3 className="font-semibold text-green-800">Ready to Submit</h3>
+            <p className="text-sm text-green-700">
               You have completed all sections. Please review the declaration below and submit your application.
             </p>
           </div>
@@ -254,6 +305,7 @@ const Declaration: React.FC = () => {
                 error={errors.applicant_full_name}
                 placeholder="Enter your full name"
                 required
+                disabled={!canEdit}
               />
               <Input 
                 label="Date" 
@@ -262,6 +314,7 @@ const Declaration: React.FC = () => {
                 error={errors.applicant_date}
                 type="date"
                 required
+                disabled={!canEdit}
               />
             </div>
           </div>
@@ -275,12 +328,12 @@ const Declaration: React.FC = () => {
                   Is an auditor required? <span className="text-red-600">*</span>
                 </label>
                 <div className="flex gap-4 mt-1">
-                  <label className="flex items-center gap-2">
-                    <input type="radio" value="yes" {...register('auditor_required')} />
+                  <label className={`flex items-center gap-2 ${!canEdit ? 'opacity-50' : ''}`}>
+                    <input type="radio" value="yes" {...register('auditor_required')} disabled={!canEdit} />
                     <span>Yes</span>
                   </label>
-                  <label className="flex items-center gap-2">
-                    <input type="radio" value="no" {...register('auditor_required')} />
+                  <label className={`flex items-center gap-2 ${!canEdit ? 'opacity-50' : ''}`}>
+                    <input type="radio" value="no" {...register('auditor_required')} disabled={!canEdit} />
                     <span>No</span>
                   </label>
                 </div>
@@ -295,6 +348,7 @@ const Declaration: React.FC = () => {
                     register={register}
                     error={errors.auditor_name}
                     placeholder="Enter auditor's full name"
+                    disabled={!canEdit}
                   />
                   <Input 
                     label="Date" 
@@ -302,6 +356,7 @@ const Declaration: React.FC = () => {
                     register={register}
                     error={errors.auditor_date}
                     type="date"
+                    disabled={!canEdit}
                   />
                   <Input 
                     label="Identification Number" 
@@ -309,6 +364,7 @@ const Declaration: React.FC = () => {
                     register={register}
                     error={errors.auditor_identification_number}
                     placeholder="e.g., ICAG-12345"
+                    disabled={!canEdit}
                   />
                   <Textarea 
                     label="Signature" 
@@ -316,7 +372,8 @@ const Declaration: React.FC = () => {
                     register={register}
                     error={errors.auditor_signature}
                     placeholder="Electronic signature or name of signatory"
-                    rows={2}
+                    rows={1}
+                    disabled={!canEdit}
                   />
                 </div>
               )}
@@ -329,7 +386,8 @@ const Declaration: React.FC = () => {
               <input
                 type="checkbox"
                 {...register('declaration_confirmed')}
-                className="w-5 h-5 mt-0.5 text-purple-600 rounded border-gray-300 focus:ring-purple-500"
+                disabled={!canEdit}
+                className="w-5 h-5 mt-0.5 text-purple-600 rounded border-gray-300 focus:ring-purple-500 disabled:opacity-50"
               />
               <div>
                 <label className="form-label text-sm font-medium">
@@ -355,8 +413,9 @@ const Declaration: React.FC = () => {
               ← Back
             </button>
             <button 
-              type="submit" 
-              disabled={isSubmitting} 
+              type="button"
+              onClick={handleConfirmSubmit}
+              disabled={isSubmitting || !canEdit} 
               className="px-6 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 flex items-center gap-2"
             >
               <CheckCircle className="w-4 h-4" />
@@ -365,6 +424,49 @@ const Declaration: React.FC = () => {
           </div>
         </form>
       </div>
+
+      {/* Confirmation Modal */}
+      {showConfirmModal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
+            <div className="p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-12 h-12 bg-yellow-100 rounded-full flex items-center justify-center">
+                  <AlertTriangle className="w-6 h-6 text-yellow-600" />
+                </div>
+                <h2 className="text-xl font-bold text-gray-800">Confirm Submission</h2>
+              </div>
+              
+              <p className="text-gray-600 mb-4">
+                Are you sure you want to submit your application?
+              </p>
+              
+              <div className="bg-red-50 border border-red-200 rounded-lg p-3 mb-6">
+                <p className="text-sm text-red-700">
+                  ⚠️ Once submitted, you cannot make any further changes. 
+                  Please review all sections carefully before confirming.
+                </p>
+              </div>
+              
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setShowConfirmModal(false)}
+                  className="flex-1 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
+                >
+                  Review Application
+                </button>
+                <button
+                  onClick={handleSubmit(onSubmit)}
+                  disabled={isSubmitting}
+                  className="flex-1 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50"
+                >
+                  {isSubmitting ? 'Submitting...' : 'Confirm Submit'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

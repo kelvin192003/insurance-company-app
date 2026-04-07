@@ -8,6 +8,7 @@ export const secondarySchools = [
   'Wesley Girls\' High School',
   'St. Augustine\'s College',
   'Opoku Ware School',
+  'Hope College School',
   'Prempeh College',
   'Holy Child School',
   'Aburi Girls\' Senior High School',
@@ -27,6 +28,7 @@ export const secondarySchools = [
   'Keta Senior High School',
   'Pope John\'s Senior High School',
   'St. James Seminary Senior High School',
+  
   
   // Nigeria
   'King\'s College Lagos',

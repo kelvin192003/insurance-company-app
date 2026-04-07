@@ -34,8 +34,8 @@ const educationSchema = z.object({
 
 type EducationForm = z.infer<typeof educationSchema>;
 
-// Input Component for Modal
-const ModalInput = ({ label, value, onChange, error, placeholder, type = "text", required = false }: any) => (
+// Input Component for Modal with disabled support
+const ModalInput = ({ label, value, onChange, error, placeholder, type = "text", required = false, disabled = false }: any) => (
   <div>
     <label className="form-label text-sm">
       {label}
@@ -45,7 +45,8 @@ const ModalInput = ({ label, value, onChange, error, placeholder, type = "text",
       type={type}
       value={value || ''}
       onChange={onChange}
-      className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-500 ${
+      disabled={disabled}
+      className={`w-full px-4 py-2 text-sm border rounded-lg ${disabled ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-500 ${
         error ? 'border-red-500' : 'border-gray-300'
       }`}
       placeholder={placeholder || ''}
@@ -54,8 +55,8 @@ const ModalInput = ({ label, value, onChange, error, placeholder, type = "text",
   </div>
 );
 
-// Textarea Component for Modal
-const ModalTextarea = ({ label, value, onChange, error, placeholder, required = false, rows = 3 }: any) => (
+// Textarea Component for Modal with disabled support
+const ModalTextarea = ({ label, value, onChange, error, placeholder, required = false, rows = 3, disabled = false }: any) => (
   <div>
     <label className="form-label text-sm">
       {label}
@@ -64,8 +65,9 @@ const ModalTextarea = ({ label, value, onChange, error, placeholder, required = 
     <textarea
       value={value || ''}
       onChange={onChange}
+      disabled={disabled}
       rows={rows}
-      className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-500 ${
+      className={`w-full px-4 py-2 text-sm border rounded-lg ${disabled ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-500 ${
         error ? 'border-red-500' : 'border-gray-300'
       }`}
       placeholder={placeholder || ''}
@@ -74,8 +76,8 @@ const ModalTextarea = ({ label, value, onChange, error, placeholder, required = 
   </div>
 );
 
-// Radio Group Component for Modal
-const ModalRadioGroup = ({ label, value, onChange, options, error, required = false }: any) => (
+// Radio Group Component for Modal with disabled support
+const ModalRadioGroup = ({ label, value, onChange, options, error, required = false, disabled = false }: any) => (
   <div>
     <label className="form-label text-sm">
       {label}
@@ -83,12 +85,13 @@ const ModalRadioGroup = ({ label, value, onChange, options, error, required = fa
     </label>
     <div className="flex gap-4 mt-1">
       {options && options.map((opt: any) => (
-        <label key={opt.value} className="flex items-center gap-2">
+        <label key={opt.value} className={`flex items-center gap-2 ${disabled ? 'opacity-50' : ''}`}>
           <input
             type="radio"
             value={opt.value}
             checked={value === opt.value}
             onChange={() => onChange(opt.value)}
+            disabled={disabled}
           />
           <span className="text-sm">{opt.label}</span>
         </label>
@@ -98,7 +101,7 @@ const ModalRadioGroup = ({ label, value, onChange, options, error, required = fa
   </div>
 );
 
-// Autocomplete Input Component for Schools
+// Autocomplete Input Component for Schools with disabled support
 const AutocompleteSchoolInput = ({ 
   value, 
   onChange, 
@@ -106,7 +109,8 @@ const AutocompleteSchoolInput = ({
   label, 
   error, 
   required = false,
-  onLevelDetect
+  onLevelDetect,
+  disabled = false
 }: any) => {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [filteredSchools, setFilteredSchools] = useState<string[]>([]);
@@ -119,6 +123,7 @@ const AutocompleteSchoolInput = ({
   const schoolsList = Array.isArray(allSchools) ? allSchools : [];
   
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (disabled) return;
     const newValue = e.target.value;
     setInputValue(newValue);
     onChange(newValue);
@@ -158,13 +163,14 @@ const AutocompleteSchoolInput = ({
           type="text"
           value={inputValue}
           onChange={handleInputChange}
+          disabled={disabled}
           placeholder={placeholder}
-          className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-500 ${
+          className={`w-full px-4 py-2 text-sm border rounded-lg ${disabled ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-500 ${
             error ? 'border-red-500' : 'border-gray-300'
           }`}
           onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
         />
-        {showSuggestions && filteredSchools.length > 0 && (
+        {showSuggestions && filteredSchools.length > 0 && !disabled && (
           <div className="absolute z-10 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-60 overflow-y-auto">
             {filteredSchools.map((school, idx) => (
               <div
@@ -183,7 +189,7 @@ const AutocompleteSchoolInput = ({
   );
 };
 
-// Enhanced File Upload Component for Modal
+// Enhanced File Upload Component for Modal with disabled support
 const ModalFileUpload = ({ 
   label, 
   onFileSelect, 
@@ -191,7 +197,8 @@ const ModalFileUpload = ({
   filePath, 
   onRemove, 
   required = false, 
-  error 
+  error,
+  disabled = false
 }: any) => {
   const [localFileName, setLocalFileName] = useState<string | null>(fileName || null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -218,6 +225,7 @@ const ModalFileUpload = ({
   }, [fileName, filePath, isImage]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (disabled) return;
     const file = e.target.files?.[0];
     if (file) {
       setLocalFileName(file.name);
@@ -236,6 +244,7 @@ const ModalFileUpload = ({
   };
 
   const removeFile = () => {
+    if (disabled) return;
     setLocalFileName(null);
     setPreviewUrl(null);
     setFileSize(null);
@@ -291,17 +300,26 @@ const ModalFileUpload = ({
             type="file"
             accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
             onChange={handleFileChange}
+            disabled={disabled}
             className="hidden"
             id={`certificate-upload-${label.replace(/\s/g, '')}`}
           />
-          <label 
-            htmlFor={`certificate-upload-${label.replace(/\s/g, '')}`} 
-            className="flex flex-col items-center cursor-pointer"
-          >
-            <Upload className="w-6 h-6 text-gray-400 mb-1" />
-            <span className="text-xs text-gray-600">Click to upload certificate</span>
-            <span className="text-xs text-gray-400 mt-1">PDF, JPG, PNG, DOC (Max 5MB)</span>
-          </label>
+          {!disabled && (
+            <label 
+              htmlFor={`certificate-upload-${label.replace(/\s/g, '')}`} 
+              className="flex flex-col items-center cursor-pointer"
+            >
+              <Upload className="w-6 h-6 text-gray-400 mb-1" />
+              <span className="text-xs text-gray-600">Click to upload certificate</span>
+              <span className="text-xs text-gray-400 mt-1">PDF, JPG, PNG, DOC (Max 5MB)</span>
+            </label>
+          )}
+          {disabled && (
+            <div className="flex flex-col items-center">
+              <Upload className="w-6 h-6 text-gray-400 mb-1" />
+              <span className="text-xs text-gray-500">Upload disabled - Application locked</span>
+            </div>
+          )}
         </div>
         
         {localFileName && (
@@ -352,14 +370,16 @@ const ModalFileUpload = ({
                     </button>
                   </>
                 )}
-                <button
-                  type="button"
-                  onClick={removeFile}
-                  className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                  title="Remove"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                {!disabled && (
+                  <button
+                    type="button"
+                    onClick={removeFile}
+                    className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                    title="Remove"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -396,8 +416,8 @@ const ModalFileUpload = ({
   );
 };
 
-// Education Modal Component
-const EducationModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
+// Education Modal Component with disabled support
+const EducationModal = ({ isOpen, onClose, onSave, editingEntry, canEdit = true }: any) => {
   const [selectedLevel, setSelectedLevel] = useState<EducationLevel>(editingEntry?.level || null);
   const [certificateFile, setCertificateFile] = useState<File | null>(null);
   const [certificatePath, setCertificatePath] = useState<string>(editingEntry?.certificate_path || '');
@@ -500,28 +520,27 @@ const EducationModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
   };
 
   const onSubmit = () => {
-  if (!validateForm()) return;
-  
-  // Helper to format date to YYYY-MM
-  const formatDate = (date: string | undefined) => {
-    if (!date) return '';
-    // Remove time part if present
-    if (date.includes('T')) {
-      return date.substring(0, 7);
-    }
-    return date;
-  };
-  const newEntry: any = {
-    id: editingEntry?.id || Date.now().toString(),
-    level: selectedLevel,
-    institution_name: institutionName,
-    address: formData.address || '',
-    from_date: formatDate(formData.from_date),
-    to_date: formatDate(formData.to_date),
-    certificate_file: certificateFile,
-    certificate_path: certificatePath,
-    certificate_name: certificateFile?.name || certificateName,
-  };
+    if (!validateForm()) return;
+    
+    const formatDate = (date: string | undefined) => {
+      if (!date) return '';
+      if (date.includes('T')) {
+        return date.substring(0, 7);
+      }
+      return date;
+    };
+    
+    const newEntry: any = {
+      id: editingEntry?.id || Date.now().toString(),
+      level: selectedLevel,
+      institution_name: institutionName,
+      address: formData.address || '',
+      from_date: formatDate(formData.from_date),
+      to_date: formatDate(formData.to_date),
+      certificate_file: certificateFile,
+      certificate_path: certificatePath,
+      certificate_name: certificateFile?.name || certificateName,
+    };
     
     if (selectedLevel === 'secondary') {
       newEntry.qualification = formData.qualification || '';
@@ -563,7 +582,8 @@ const EducationModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
             <select
               value={selectedLevel || ''}
               onChange={(e) => setSelectedLevel(e.target.value as EducationLevel)}
-              className="w-full px-4 py-2 text-sm border border-gray-300 rounded-lg bg-gray-50 focus:outline-none focus:border-purple-500"
+              disabled={!canEdit}
+              className={`w-full px-4 py-2 text-sm border rounded-lg ${!canEdit ? 'bg-gray-100 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-500`}
             >
               <option value="">Select Education Level</option>
               <option value="secondary">Secondary School/College</option>
@@ -584,6 +604,7 @@ const EducationModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                     placeholder="Start typing school name..."
                     error={errors.institution_name}
                     required 
+                    disabled={!canEdit}
                   />
                 </div>
                 
@@ -594,6 +615,7 @@ const EducationModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                   error={errors.address}
                   placeholder="e.g., Accra, Ghana"
                   required 
+                  disabled={!canEdit}
                 />
                 
                 <ModalInput 
@@ -603,6 +625,7 @@ const EducationModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                   error={errors.from_date}
                   type="month"
                   required 
+                  disabled={!canEdit}
                 />
                 
                 <ModalInput 
@@ -612,6 +635,7 @@ const EducationModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                   error={errors.to_date}
                   type="month"
                   required 
+                  disabled={!canEdit}
                 />
                 
                 {selectedLevel === 'secondary' && (
@@ -623,6 +647,7 @@ const EducationModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.qualification}
                       placeholder="e.g., WASSCE, IGCSE"
                       required 
+                      disabled={!canEdit}
                     />
                     <ModalInput 
                       label="Student ID" 
@@ -631,6 +656,7 @@ const EducationModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.student_id}
                       placeholder="e.g., 123456"
                       required 
+                      disabled={!canEdit}
                     />
                   </>
                 )}
@@ -644,6 +670,7 @@ const EducationModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.programme}
                       placeholder="e.g., Business Administration"
                       required 
+                      disabled={!canEdit}
                     />
                     <ModalInput 
                       label="Qualification" 
@@ -652,6 +679,7 @@ const EducationModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.qualification}
                       placeholder="e.g., Bachelor of Science"
                       required 
+                      disabled={!canEdit}
                     />
                     <ModalInput 
                       label="Student ID/PIN" 
@@ -660,6 +688,7 @@ const EducationModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       error={errors.student_id}
                       placeholder="e.g., 12345678"
                       required 
+                      disabled={!canEdit}
                     />
                     <ModalRadioGroup 
                       label="Study Type" 
@@ -671,6 +700,7 @@ const EducationModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                         { value: 'part-time', label: 'Part-time' }
                       ]}
                       required 
+                      disabled={!canEdit}
                     />
                   </>
                 )}
@@ -685,6 +715,7 @@ const EducationModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                       placeholder="e.g., Web Development, Project Management"
                       required 
                       rows={3}
+                      disabled={!canEdit}
                     />
                   </div>
                 )}
@@ -698,6 +729,7 @@ const EducationModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                     onRemove={handleCertificateRemove}
                     required={true}
                     error={errors.certificate}
+                    disabled={!canEdit}
                   />
                 </div>
               </div>
@@ -710,13 +742,15 @@ const EducationModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
                 >
                   Cancel
                 </button>
-                <button
-                  type="button"
-                  onClick={onSubmit}
-                  className="bg-purple-600 text-white px-6 py-2 text-sm rounded-lg hover:bg-purple-700"
-                >
-                  Save Education
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={onSubmit}
+                    className="bg-purple-600 text-white px-6 py-2 text-sm rounded-lg hover:bg-purple-700"
+                  >
+                    Save Education
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -726,13 +760,18 @@ const EducationModal = ({ isOpen, onClose, onSave, editingEntry }: any) => {
   );
 };
 
-// Main Education Page Component - Using react-hook-form pattern
+// Main Education Page Component
 const Education: React.FC = () => {
   const navigate = useNavigate();
   const [educationEntries, setEducationEntries] = useState<EducationEntry[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEntry, setEditingEntry] = useState<EducationEntry | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  
+  // Status-based editing states
+  const [canEdit, setCanEdit] = useState(true);
+  const [applicationStatus, setApplicationStatus] = useState<string>('draft');
+  const [statusMessage, setStatusMessage] = useState<string>('');
 
   const {
     handleSubmit,
@@ -745,127 +784,148 @@ const Education: React.FC = () => {
     }
   });
 
-  // Load saved data from API
- useEffect(() => {
-  const loadSavedData = async () => {
-    try {
-      console.log('Loading education data...');
-      const result = await api.getEducation();
-      console.log('API getEducation result:', result);
-      
-      if (result.data) {
-        // Get the entries from the response
-        const secondary = result.data.secondary_education || [];
-        const tertiary = result.data.tertiary_education || [];
-        const informal = result.data.informal_education || [];
+  // Check application status for edit permissions
+  useEffect(() => {
+    const checkEditPermission = async () => {
+      try {
+        const status = await api.getApplicationStatus();
+        setApplicationStatus(status.status);
         
-        // Combine all entries
-        const allEntries = [...secondary, ...tertiary, ...informal];
+        // Can edit only if: draft, submitted, or pending
+        const editable = ['draft', 'submitted', 'pending'].includes(status.status);
+        setCanEdit(editable);
         
-        console.log('Total entries loaded:', allEntries.length);
-        
-        // IMPORTANT: Replace the state, don't append
-        setEducationEntries(allEntries);
-        setValue('education_entries', allEntries);
-      } else {
-        setEducationEntries([]);
+        if (status.status === 'under_review') {
+          setStatusMessage('⏳ Your application is under review. You cannot make changes at this time.');
+        } else if (status.status === 'approved') {
+          setStatusMessage('✅ Your application has been approved. No further changes are allowed.');
+        } else if (status.status === 'rejected') {
+          setStatusMessage('❌ Your application was rejected. Please contact support.');
+        } else if (status.status === 'pending') {
+          setStatusMessage('📝 Additional information requested. Please update the required fields.');
+        } else if (status.status === 'submitted') {
+          setStatusMessage('✓ Your application has been submitted. You can still make changes until review begins.');
+        }
+      } catch (error) {
+        console.error('Error checking application status:', error);
       }
-    } catch (error) {
-      console.error('Error loading education data:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-  loadSavedData();
-}, [setValue]); // Empty dependency array means this runs once on mount
+    };
+    checkEditPermission();
+  }, []);
+
+  // Load saved data from API
+  useEffect(() => {
+    const loadSavedData = async () => {
+      try {
+        console.log('Loading education data...');
+        const result = await api.getEducation();
+        console.log('API getEducation result:', result);
+        
+        if (result.data) {
+          const secondary = result.data.secondary_education || [];
+          const tertiary = result.data.tertiary_education || [];
+          const informal = result.data.informal_education || [];
+          
+          const allEntries = [...secondary, ...tertiary, ...informal];
+          
+          console.log('Total entries loaded:', allEntries.length);
+          
+          setEducationEntries(allEntries);
+          setValue('education_entries', allEntries);
+        } else {
+          setEducationEntries([]);
+        }
+      } catch (error) {
+        console.error('Error loading education data:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    loadSavedData();
+  }, [setValue]);
 
   // Save data to API
-// Save data to API
-const saveToBackend = async (entries: EducationEntry[]) => {
-  try {
-    // Create FormData to handle file uploads
-    const formData = new FormData();
-    
-    // Separate entries by type
-    const secondaryEntries = entries.filter(e => e.level === 'secondary').map(e => ({
-      id: e.id,
-      institution_name: e.institution_name,
-      address: e.address,
-      from_date: e.from_date,
-      to_date: e.to_date,
-      qualification: e.qualification,
-      student_id: e.student_id,
-      certificate_name: e.certificate_name,
-      certificate_path: e.certificate_path
-    }));
-    
-    const tertiaryEntries = entries.filter(e => e.level === 'tertiary').map(e => ({
-      id: e.id,
-      institution_name: e.institution_name,
-      address: e.address,
-      from_date: e.from_date,
-      to_date: e.to_date,
-      programme: e.programme,
-      qualification: e.qualification,
-      student_id: e.student_id,
-      study_type: e.study_type,
-      certificate_name: e.certificate_name,
-      certificate_path: e.certificate_path
-    }));
-    
-    const informalEntries = entries.filter(e => e.level === 'informal').map(e => ({
-      id: e.id,
-      institution_name: e.institution_name,
-      address: e.address,
-      from_date: e.from_date,
-      to_date: e.to_date,
-      skills_acquired: e.skills_acquired,
-      certificate_name: e.certificate_name,
-      certificate_path: e.certificate_path
-    }));
-    
-    // Append the education data as JSON
-    formData.append('secondary_education', JSON.stringify(secondaryEntries));
-    formData.append('tertiary_education', JSON.stringify(tertiaryEntries));
-    formData.append('informal_education', JSON.stringify(informalEntries));
-    
-    // Create an array to hold certificate metadata
-    const certificatesData: any[] = [];
-    
-    // Append certificate files with consistent field name
-    entries.forEach((entry, index) => {
-      if (entry.certificate_file) {
-        // Use a consistent field name with index
-        formData.append(`certificates`, entry.certificate_file);
-        // Store metadata about which entry this certificate belongs to
-        certificatesData.push({
-          entryId: entry.id,
-          entryIndex: index,
-          fileName: entry.certificate_file.name,
-          fileType: entry.certificate_file.type
-        });
+  const saveToBackend = async (entries: EducationEntry[]) => {
+    try {
+      const formData = new FormData();
+      
+      const secondaryEntries = entries.filter(e => e.level === 'secondary').map(e => ({
+        id: e.id,
+        institution_name: e.institution_name,
+        address: e.address,
+        from_date: e.from_date,
+        to_date: e.to_date,
+        qualification: e.qualification,
+        student_id: e.student_id,
+        certificate_name: e.certificate_name,
+        certificate_path: e.certificate_path
+      }));
+      
+      const tertiaryEntries = entries.filter(e => e.level === 'tertiary').map(e => ({
+        id: e.id,
+        institution_name: e.institution_name,
+        address: e.address,
+        from_date: e.from_date,
+        to_date: e.to_date,
+        programme: e.programme,
+        qualification: e.qualification,
+        student_id: e.student_id,
+        study_type: e.study_type,
+        certificate_name: e.certificate_name,
+        certificate_path: e.certificate_path
+      }));
+      
+      const informalEntries = entries.filter(e => e.level === 'informal').map(e => ({
+        id: e.id,
+        institution_name: e.institution_name,
+        address: e.address,
+        from_date: e.from_date,
+        to_date: e.to_date,
+        skills_acquired: e.skills_acquired,
+        certificate_name: e.certificate_name,
+        certificate_path: e.certificate_path
+      }));
+      
+      formData.append('secondary_education', JSON.stringify(secondaryEntries));
+      formData.append('tertiary_education', JSON.stringify(tertiaryEntries));
+      formData.append('informal_education', JSON.stringify(informalEntries));
+      
+      const certificatesData: any[] = [];
+      
+      entries.forEach((entry, index) => {
+        if (entry.certificate_file) {
+          formData.append(`certificates`, entry.certificate_file);
+          certificatesData.push({
+            entryId: entry.id,
+            entryIndex: index,
+            fileName: entry.certificate_file.name,
+            fileType: entry.certificate_file.type
+          });
+        }
+      });
+      
+      if (certificatesData.length > 0) {
+        formData.append('certificates_metadata', JSON.stringify(certificatesData));
       }
-    });
-    
-    // Append certificates metadata as JSON
-    if (certificatesData.length > 0) {
-      formData.append('certificates_metadata', JSON.stringify(certificatesData));
+      
+      console.log('Saving education with files...');
+      const result = await api.saveEducation(formData);
+      console.log('Backend response:', result);
+      setValue('education_entries', entries);
+      return result;
+    } catch (error) {
+      console.error('Error saving education:', error);
+      throw error;
     }
-    
-    console.log('Saving education with files...');
-    const result = await api.saveEducation(formData);
-    console.log('Backend response:', result);
-    setValue('education_entries', entries);
-    return result;
-  } catch (error) {
-    console.error('Error saving education:', error);
-    throw error;
-  }
-};
-
+  };
 
   // Add or update entry
   const handleSaveEntry = async (entry: EducationEntry) => {
+    if (!canEdit) {
+      alert('You cannot make changes because your application is ' + applicationStatus);
+      return;
+    }
+    
     const existingIndex = educationEntries.findIndex(e => e.id === entry.id);
     let newEntries;
     
@@ -883,6 +943,11 @@ const saveToBackend = async (entries: EducationEntry[]) => {
 
   // Delete entry
   const handleDeleteEntry = async (id: string) => {
+    if (!canEdit) {
+      alert('You cannot delete entries because your application is ' + applicationStatus);
+      return;
+    }
+    
     if (confirm('Are you sure you want to delete this education entry?')) {
       const newEntries = educationEntries.filter(e => e.id !== id);
       setEducationEntries(newEntries);
@@ -891,14 +956,20 @@ const saveToBackend = async (entries: EducationEntry[]) => {
     }
   };
 
-  // Open modal for adding
   const openAddModal = () => {
+    if (!canEdit) {
+      alert('You cannot add entries because your application is ' + applicationStatus);
+      return;
+    }
     setEditingEntry(null);
     setIsModalOpen(true);
   };
 
-  // Open modal for editing
   const openEditModal = (entry: EducationEntry) => {
+    if (!canEdit) {
+      alert('You cannot edit entries because your application is ' + applicationStatus);
+      return;
+    }
     setEditingEntry(entry);
     setIsModalOpen(true);
   };
@@ -919,8 +990,12 @@ const saveToBackend = async (entries: EducationEntry[]) => {
     return '';
   };
 
-  // Main form submission - saves all education entries and navigates
   const onSubmit = async () => {
+    if (!canEdit) {
+      alert('You cannot save changes because your application is ' + applicationStatus);
+      return;
+    }
+    
     try {
       await saveToBackend(educationEntries);
       alert('Education saved successfully!');
@@ -935,6 +1010,7 @@ const saveToBackend = async (entries: EducationEntry[]) => {
     return (
       <div className="max-w-6xl mx-auto p-4">
         <div className="bg-white rounded-lg shadow-md p-6 text-center">
+          <div className="w-8 h-8 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
           <p className="text-gray-600">Loading...</p>
         </div>
       </div>
@@ -949,79 +1025,96 @@ const saveToBackend = async (entries: EducationEntry[]) => {
           <p className="text-gray-600 mt-1">All fields marked with <span className="text-red-500">*</span> are required</p>
         </div>
 
+        {/* Status Banner */}
+        {statusMessage && (
+          <div className={`mb-4 p-3 rounded-lg ${
+            applicationStatus === 'under_review' ? 'bg-yellow-50 border border-yellow-200 text-yellow-800' :
+            applicationStatus === 'approved' ? 'bg-green-50 border border-green-200 text-green-800' :
+            applicationStatus === 'rejected' ? 'bg-red-50 border border-red-200 text-red-800' :
+            applicationStatus === 'pending' ? 'bg-orange-50 border border-orange-200 text-orange-800' :
+            'bg-blue-50 border border-blue-200 text-blue-800'
+          }`}>
+            <p className="text-sm">{statusMessage}</p>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit(onSubmit)}>
           {/* Main Table */}
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr className="bg-gray-100 border-b">
-                  <th className="text-left p-3 font-semibold text-gray-700">Institution Name</th>
-                  <th className="text-left p-3 font-semibold text-gray-700">Date Attended/Acquired</th>
-                  <th className="text-left p-3 font-semibold text-gray-700">Address</th>
-                  <th className="text-left p-3 font-semibold text-gray-700">Qualification/Specialised Skills</th>
-                  <th className="text-center p-3 font-semibold text-gray-700">Certificate</th>
-                  <th className="text-center p-3 font-semibold text-gray-700">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {educationEntries.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="text-center p-8 text-gray-500">
-                      No education entries yet. Click "Add Education" below to get started.
-                    </td>
-                  </tr>
-                ) : (
-                  educationEntries.map((entry) => (
-                    <tr key={entry.id} className="border-b hover:bg-gray-50">
-                      <td className="p-3">
-                        <div className="font-medium">{entry.institution_name}</div>
-                        <div className="text-xs text-gray-500 mt-1">{getLevelText(entry.level)}</div>
-                      </td>
-                      <td className="p-3">
-                        {entry.from_date} - {entry.to_date}
-                      </td>
-                      <td className="p-3">{entry.address}</td>
-                      <td className="p-3">{getQualificationText(entry)}</td>
-                      <td className="p-3 text-center">
-                        {entry.certificate_name ? (
-                          <span className="text-xs text-green-600">✓ Uploaded</span>
-                        ) : (
-                          <span className="text-xs text-gray-400">No file</span>
-                        )}
-                      </td>
-                      <td className="p-3 text-center">
-                        <div className="flex justify-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(entry)}
-                            className="text-purple-600 hover:text-purple-800"
-                            title="Edit"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteEntry(entry.id)}
-                            className="text-red-600 hover:text-red-800"
-                            title="Delete"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+          {/* Main Table */}
+<div className="overflow-x-auto">
+  <table className="w-full border-collapse">
+    <thead>
+      <tr className="bg-gray-100 border-b">
+        <th className="text-left p-3 font-semibold text-gray-700">Institution Name</th>
+        <th className="text-left p-3 font-semibold text-gray-700">Date Attended/Acquired</th>
+        <th className="text-left p-3 font-semibold text-gray-700">Address</th>
+        <th className="text-left p-3 font-semibold text-gray-700">Qualification/Specialised Skills</th>
+        <th className="text-center p-3 font-semibold text-gray-700">Certificate</th>
+        <th className="text-center p-3 font-semibold text-gray-700">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {educationEntries.length === 0 ? (
+        <tr>
+          <td colSpan={6} className="text-center p-8 text-gray-500">
+            No education entries yet. Click "Add Education" below to get started.
+          </td>
+        </tr>
+      ) : (
+        educationEntries.map((entry) => (
+          <tr key={entry.id} className="border-b hover:bg-gray-50">
+            <td className="p-3">
+              <div className="font-medium">{entry.institution_name}</div>
+              <div className="text-xs text-gray-500 mt-1">{getLevelText(entry.level)}</div>
+            </td>
+            <td className="p-3">
+              {entry.from_date} - {entry.to_date}
+            </td>
+            <td className="p-3">{entry.address}</td>
+            <td className="p-3">{getQualificationText(entry)}</td>
+            <td className="p-3 text-center">
+              {entry.certificate_name ? (
+                <span className="text-xs text-green-600">✓ Uploaded</span>
+              ) : (
+                <span className="text-xs text-gray-400">No file</span>
+              )}
+            </td>
+            <td className="p-3 text-center">
+              <div className="flex justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openEditModal(entry)}
+                  disabled={!canEdit}
+                  className={`text-purple-600 hover:text-purple-800 ${!canEdit ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  title="Edit"
+                >
+                  <Pencil className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteEntry(entry.id)}
+                  disabled={!canEdit}
+                  className={`text-red-600 hover:text-red-800 ${!canEdit ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  title="Delete"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </td>
+          </tr>
+        ))
+      )}
+    </tbody>
+  </table>
+</div>
 
           {/* Add Button */}
           <div className="mt-4">
             <button
               type="button"
               onClick={openAddModal}
-              className="bg-purple-700 text-white px-4 py-2 rounded-lg hover:bg-purple-800 flex items-center gap-2"
+              disabled={!canEdit}
+              className={`bg-purple-700 text-white px-4 py-2 rounded-lg hover:bg-purple-800 flex items-center gap-2 ${!canEdit ? 'opacity-50 cursor-not-allowed' : ''}`}
             >
               <Plus className="w-4 h-4" />
               Add Education
@@ -1035,12 +1128,12 @@ const saveToBackend = async (entries: EducationEntry[]) => {
               onClick={() => navigate('/contact-info')} 
               className="px-6 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
             >
-             ← Back
+              ← Back
             </button>
             <button 
               type="submit" 
-              disabled={isSubmitting} 
-              className="bg-purple-700 text-white px-6 py-2 rounded-lg hover:bg-purple-800 disabled:opacity-50"
+              disabled={isSubmitting || !canEdit} 
+              className={`bg-purple-700 text-white px-6 py-2 rounded-lg hover:bg-purple-800 disabled:opacity-50 ${!canEdit ? 'cursor-not-allowed' : ''}`}
             >
               {isSubmitting ? 'Saving...' : 'Save & Continue →'}
             </button>
@@ -1048,7 +1141,7 @@ const saveToBackend = async (entries: EducationEntry[]) => {
         </form>
       </div>
 
-      {/* Modal */}
+      {/* Modal - pass canEdit to disable form fields */}
       <EducationModal
         isOpen={isModalOpen}
         onClose={() => {
@@ -1057,6 +1150,7 @@ const saveToBackend = async (entries: EducationEntry[]) => {
         }}
         onSave={handleSaveEntry}
         editingEntry={editingEntry}
+        canEdit={canEdit}
       />
     </div>
   );

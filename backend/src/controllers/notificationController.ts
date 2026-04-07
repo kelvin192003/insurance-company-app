@@ -11,18 +11,18 @@ export const createNotification = async (
   type: 'info' | 'success' | 'warning' | 'error' = 'info',
   link: string | null = null,
   metadata: any = null,
-  preferenceKey: string = 'app_submission' // Add preference key to check
+  preferenceKey: string = 'app_submission'
 ) => {
   try {
     // Check user preferences before creating notification
-    const [prefRows] = await pool.execute(
+    const prefRows = await pool.query(
       `SELECT enabled, in_app_enabled, email_enabled 
        FROM notification_preferences 
-       WHERE user_id = ? AND preference_key = ?`,
+       WHERE user_id = $1 AND preference_key = $2`,
       [userId, preferenceKey]
     );
     
-    const preferences = (prefRows as any[])[0];
+    const preferences = prefRows.rows[0];
     
     // If preferences exist and notifications are disabled, don't create
     if (preferences && !preferences.enabled) {
@@ -37,22 +37,23 @@ export const createNotification = async (
     
     // Create in-app notification if enabled
     if (shouldCreateInApp) {
-      const [result] = await pool.execute(
+      const result = await pool.query(
         `INSERT INTO notifications (user_id, title, message, type, link, metadata) 
-         VALUES (?, ?, ?, ?, ?, ?)`,
+         VALUES ($1, $2, $3, $4, $5, $6) 
+         RETURNING id`,
         [userId, title, message, type, link, metadata ? JSON.stringify(metadata) : null]
       );
       
-      notificationId = (result as any).insertId;
+      notificationId = result.rows[0].id;
       
       // Get the created notification
-      const [newNotification] = await pool.execute(
-        `SELECT id, title, message, type, is_read as isRead, created_at as createdAt, link, metadata 
-         FROM notifications WHERE id = ?`,
+      const newNotification = await pool.query(
+        `SELECT id, title, message, type, is_read as "isRead", created_at as "createdAt", link, metadata 
+         FROM notifications WHERE id = $1`,
         [notificationId]
       );
       
-      const notification = (newNotification as any)[0];
+      const notification = newNotification.rows[0];
       
       // Send real-time notification via WebSocket
       await sendNotification(userId, notification);
@@ -61,8 +62,6 @@ export const createNotification = async (
     // Send email if enabled
     const shouldSendEmail = preferences ? preferences.email_enabled : true;
     if (shouldSendEmail) {
-      // Import email service here or call it
-      // await sendEmailNotification(userId, title, message, type, link);
       console.log(`Email notification would be sent to user ${userId} for: ${title}`);
     }
     
@@ -81,14 +80,14 @@ export const getNotificationPreferences = async (req: AuthRequest, res: Response
       return res.status(401).json({ error: 'Not authenticated' });
     }
 
-    const [preferences] = await pool.execute(
+    const preferences = await pool.query(
       `SELECT preference_key as id, 
               preference_key as type,
               enabled, 
               email_enabled as email, 
-              in_app_enabled as inApp
+              in_app_enabled as "inApp"
        FROM notification_preferences 
-       WHERE user_id = ?`,
+       WHERE user_id = $1`,
       [userId]
     );
 
@@ -102,12 +101,12 @@ export const getNotificationPreferences = async (req: AuthRequest, res: Response
       'reminders': 'Reminders'
     };
 
-    const formattedPreferences = (preferences as any[]).map(pref => ({
+    const formattedPreferences = preferences.rows.map(pref => ({
       id: pref.id,
       type: friendlyNames[pref.type] || pref.type,
-      enabled: pref.enabled === 1,
-      email: pref.email === 1,
-      inApp: pref.inApp === 1
+      enabled: pref.enabled === true,
+      email: pref.email === true,
+      inApp: pref.inApp === true
     }));
 
     res.json({ preferences: formattedPreferences });
@@ -145,17 +144,17 @@ export const updateNotificationPreferences = async (req: AuthRequest, res: Respo
     for (const pref of preferences) {
       const preferenceKey = keyMap[pref.type] || pref.id;
       
-      await pool.execute(
+      await pool.query(
         `UPDATE notification_preferences 
-         SET enabled = ?, 
-             email_enabled = ?, 
-             in_app_enabled = ?,
+         SET enabled = $1, 
+             email_enabled = $2, 
+             in_app_enabled = $3,
              updated_at = NOW()
-         WHERE user_id = ? AND preference_key = ?`,
+         WHERE user_id = $4 AND preference_key = $5`,
         [
-          pref.enabled ? 1 : 0,
-          pref.email ? 1 : 0,
-          pref.inApp ? 1 : 0,
+          pref.enabled || false,
+          pref.email || false,
+          pref.inApp || false,
           userId,
           preferenceKey
         ]
@@ -169,7 +168,7 @@ export const updateNotificationPreferences = async (req: AuthRequest, res: Respo
   }
 };
 
-// Get unread count (existing)
+// Get unread count
 export const getUnreadCount = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
@@ -177,14 +176,14 @@ export const getUnreadCount = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ error: 'Not authenticated' });
     }
 
-    const [result] = await pool.execute(
+    const result = await pool.query(
       `SELECT COUNT(*) as count 
        FROM notifications 
-       WHERE user_id = ? AND is_read = FALSE`,
+       WHERE user_id = $1 AND is_read = FALSE`,
       [userId]
     );
 
-    const count = (result as any)[0]?.count || 0;
+    const count = parseInt(result.rows[0]?.count) || 0;
     res.json({ count });
   } catch (error) {
     console.error('Error fetching unread count:', error);
@@ -192,7 +191,7 @@ export const getUnreadCount = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// Get all notifications (existing)
+// Get all notifications
 export const getNotifications = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
@@ -200,23 +199,23 @@ export const getNotifications = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ error: 'Not authenticated' });
     }
 
-    const [notifications] = await pool.execute(
-      `SELECT id, title, message, type, is_read as isRead, created_at as createdAt, link, metadata 
+    const notifications = await pool.query(
+      `SELECT id, title, message, type, is_read as "isRead", created_at as "createdAt", link, metadata 
        FROM notifications 
-       WHERE user_id = ? 
+       WHERE user_id = $1 
        ORDER BY created_at DESC 
        LIMIT 50`,
       [userId]
     );
 
-    res.json({ notifications });
+    res.json({ notifications: notifications.rows });
   } catch (error) {
     console.error('Error fetching notifications:', error);
     res.status(500).json({ error: 'Failed to fetch notifications' });
   }
 };
 
-// Mark as read (existing)
+// Mark as read
 export const markAsRead = async (req: AuthRequest, res: Response) => {
   const { id } = req.params;
   
@@ -226,10 +225,10 @@ export const markAsRead = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ error: 'Not authenticated' });
     }
 
-    await pool.execute(
+    await pool.query(
       `UPDATE notifications 
        SET is_read = TRUE, read_at = NOW() 
-       WHERE id = ? AND user_id = ?`,
+       WHERE id = $1 AND user_id = $2`,
       [id, userId]
     );
 
@@ -240,7 +239,7 @@ export const markAsRead = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// Mark all as read (existing)
+// Mark all as read
 export const markAllAsRead = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;
@@ -248,10 +247,10 @@ export const markAllAsRead = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ error: 'Not authenticated' });
     }
 
-    await pool.execute(
+    await pool.query(
       `UPDATE notifications 
        SET is_read = TRUE, read_at = NOW() 
-       WHERE user_id = ? AND is_read = FALSE`,
+       WHERE user_id = $1 AND is_read = FALSE`,
       [userId]
     );
 
@@ -262,7 +261,7 @@ export const markAllAsRead = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// Delete notification (existing)
+// Delete notification
 export const deleteNotification = async (req: AuthRequest, res: Response) => {
   const { id } = req.params;
   
@@ -272,8 +271,8 @@ export const deleteNotification = async (req: AuthRequest, res: Response) => {
       return res.status(401).json({ error: 'Not authenticated' });
     }
 
-    await pool.execute(
-      `DELETE FROM notifications WHERE id = ? AND user_id = ?`,
+    await pool.query(
+      `DELETE FROM notifications WHERE id = $1 AND user_id = $2`,
       [id, userId]
     );
 
@@ -284,7 +283,7 @@ export const deleteNotification = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// Test notification (existing)
+// Test notification
 export const createTestNotification = async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user?.id;

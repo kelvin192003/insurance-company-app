@@ -32,8 +32,8 @@ const contactInfoSchema = z.object({
 
 type ContactInfoForm = z.infer<typeof contactInfoSchema>;
 
-// Input Component
-const Input = ({ label, name, register, error, placeholder, type = "text", required = false }: any) => (
+// Input Component with disabled support
+const Input = ({ label, name, register, error, placeholder, type = "text", required = false, disabled = false }: any) => (
   <div>
     <label className="form-label text-sm">
       {label}
@@ -42,7 +42,8 @@ const Input = ({ label, name, register, error, placeholder, type = "text", requi
     <input
       type={type}
       {...register(name)}
-      className={`w-full px-4 py-2 text-sm border rounded-lg bg-gray-50 focus:outline-none focus:border-purple-500 ${
+      disabled={disabled}
+      className={`w-full px-4 py-2 text-sm border rounded-lg ${disabled ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : 'bg-gray-50'} focus:outline-none focus:border-purple-500 ${
         error ? 'border-red-500' : 'border-gray-300'
       }`}
       placeholder={placeholder}
@@ -54,6 +55,11 @@ const Input = ({ label, name, register, error, placeholder, type = "text", requi
 const ContactInfo: React.FC = () => {
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(true);
+  
+  // Status-based editing states
+  const [canEdit, setCanEdit] = useState(true);
+  const [applicationStatus, setApplicationStatus] = useState<string>('draft');
+  const [statusMessage, setStatusMessage] = useState<string>('');
 
   const {
     register,
@@ -63,6 +69,35 @@ const ContactInfo: React.FC = () => {
   } = useForm<ContactInfoForm>({
     resolver: zodResolver(contactInfoSchema),
   });
+
+  // Check application status for edit permissions
+  useEffect(() => {
+    const checkEditPermission = async () => {
+      try {
+        const status = await api.getApplicationStatus();
+        setApplicationStatus(status.status);
+        
+        // Can edit only if: draft, submitted, or pending
+        const editable = ['draft', 'submitted', 'pending'].includes(status.status);
+        setCanEdit(editable);
+        
+        if (status.status === 'under_review') {
+          setStatusMessage('⏳ Your application is under review. You cannot make changes at this time.');
+        } else if (status.status === 'approved') {
+          setStatusMessage('✅ Your application has been approved. No further changes are allowed.');
+        } else if (status.status === 'rejected') {
+          setStatusMessage('❌ Your application was rejected. Please contact support.');
+        } else if (status.status === 'pending') {
+          setStatusMessage('📝 Additional information requested. Please update the required fields.');
+        } else if (status.status === 'submitted') {
+          setStatusMessage('✓ Your application has been submitted. You can still make changes until review begins.');
+        }
+      } catch (error) {
+        console.error('Error checking application status:', error);
+      }
+    };
+    checkEditPermission();
+  }, []);
 
   // Load saved data from API
   useEffect(() => {
@@ -87,6 +122,11 @@ const ContactInfo: React.FC = () => {
   }, [setValue]);
 
   const onSubmit = async (data: ContactInfoForm) => {
+    if (!canEdit) {
+      alert('You cannot edit this form because your application is ' + applicationStatus);
+      return;
+    }
+    
     try {
       const response = await api.saveContactInfo(data);
       if (response.message) {
@@ -105,6 +145,7 @@ const ContactInfo: React.FC = () => {
     return (
       <div className="max-w-6xl mx-auto p-4">
         <div className="bg-white rounded-lg shadow-md p-6 text-center">
+          <div className="w-8 h-8 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
           <p className="text-gray-600">Loading...</p>
         </div>
       </div>
@@ -118,6 +159,19 @@ const ContactInfo: React.FC = () => {
           <h1 className="text-2xl font-bold text-purple-900">Contact Information</h1>
           <p className="text-gray-600 mt-1">All fields marked with <span className="text-red-500">*</span> are required</p>
         </div>
+
+        {/* Status Banner */}
+        {statusMessage && (
+          <div className={`mb-4 p-3 rounded-lg ${
+            applicationStatus === 'under_review' ? 'bg-yellow-50 border border-yellow-200 text-yellow-800' :
+            applicationStatus === 'approved' ? 'bg-green-50 border border-green-200 text-green-800' :
+            applicationStatus === 'rejected' ? 'bg-red-50 border border-red-200 text-red-800' :
+            applicationStatus === 'pending' ? 'bg-orange-50 border border-orange-200 text-orange-800' :
+            'bg-blue-50 border border-blue-200 text-blue-800'
+          }`}>
+            <p className="text-sm">{statusMessage}</p>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit(onSubmit)}>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -135,6 +189,7 @@ const ContactInfo: React.FC = () => {
                 error={errors.current_address} 
                 placeholder="House No. 123, Spintex Road, Accra" 
                 required 
+                disabled={!canEdit}
               />
             </div>
             
@@ -146,6 +201,7 @@ const ContactInfo: React.FC = () => {
                 error={errors.popular_spot} 
                 placeholder="e.g., Near Marina Mall" 
                 required 
+                disabled={!canEdit}
               />
             </div>
             
@@ -157,6 +213,7 @@ const ContactInfo: React.FC = () => {
                 error={errors.previous_address} 
                 placeholder="Previous address if moved within last 5 years" 
                 required 
+                disabled={!canEdit}
               />
             </div>
             
@@ -168,6 +225,7 @@ const ContactInfo: React.FC = () => {
                 error={errors.hometown_address} 
                 placeholder="House No. 45, Kumasi" 
                 required 
+                disabled={!canEdit}
               />
             </div>
             
@@ -179,6 +237,7 @@ const ContactInfo: React.FC = () => {
                 error={errors.phone_number} 
                 placeholder="0244123456" 
                 required 
+                disabled={!canEdit}
               />
             </div>
             
@@ -191,6 +250,7 @@ const ContactInfo: React.FC = () => {
                 placeholder="john@example.com" 
                 type="email"
                 required 
+                disabled={!canEdit}
               />
             </div>
             
@@ -202,6 +262,7 @@ const ContactInfo: React.FC = () => {
                 error={errors.digital_address} 
                 placeholder="GA-123-4567" 
                 required 
+                disabled={!canEdit}
               />
             </div>
             
@@ -213,6 +274,7 @@ const ContactInfo: React.FC = () => {
                 error={errors.postal_address} 
                 placeholder="PMB 123, Accra" 
                 required 
+                disabled={!canEdit}
               />
             </div>
             
@@ -229,6 +291,7 @@ const ContactInfo: React.FC = () => {
                 error={errors.employer_name} 
                 placeholder="ABC Insurance Company" 
                 required 
+                disabled={!canEdit}
               />
             </div>
             
@@ -240,6 +303,7 @@ const ContactInfo: React.FC = () => {
                 error={errors.employer_address} 
                 placeholder="123 Independence Avenue, Accra" 
                 required 
+                disabled={!canEdit}
               />
             </div>
             
@@ -251,6 +315,7 @@ const ContactInfo: React.FC = () => {
                 error={errors.employer_digital_address} 
                 placeholder="GA-789-0123" 
                 required 
+                disabled={!canEdit}
               />
             </div>
             
@@ -262,6 +327,7 @@ const ContactInfo: React.FC = () => {
                 error={errors.employer_phone} 
                 placeholder="0302123456" 
                 required 
+                disabled={!canEdit}
               />
             </div>
             
@@ -273,6 +339,7 @@ const ContactInfo: React.FC = () => {
                 error={errors.employer_fax_number} 
                 placeholder="0302123457" 
                 required 
+                disabled={!canEdit}
               />
             </div>
             
@@ -285,6 +352,7 @@ const ContactInfo: React.FC = () => {
                 placeholder="hr@company.com" 
                 type="email"
                 required 
+                disabled={!canEdit}
               />
             </div>
           </div>
@@ -300,8 +368,10 @@ const ContactInfo: React.FC = () => {
             </button>
             <button 
               type="submit" 
-              disabled={isSubmitting} 
-              className="bg-purple-500 text-white px-6 py-2 rounded-lg hover:bg-purple-900 disabled:opacity-50"
+              disabled={isSubmitting || !canEdit} 
+              className={`bg-purple-500 text-white px-6 py-2 rounded-lg hover:bg-purple-900 disabled:opacity-50 ${
+                !canEdit ? 'cursor-not-allowed' : ''
+              }`}
             >
               {isSubmitting ? 'Saving...' : 'Save & Continue →'}
             </button>
